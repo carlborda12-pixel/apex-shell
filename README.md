@@ -1,78 +1,53 @@
-# Apex Shell v2.1 · launcher para Android estilo terminal
+# Apex Shell v3 · launcher orbital para Android
 
-Launcher que reemplaza la pantalla de inicio con una estética de "celular hacker": íconos teñidos del color del tema, lluvia Matrix, glitch y animaciones. Está hecho sin librerías (ni AndroidX ni Material) para que sea liviano.
+Launcher para Android 10 o superior con estética netrunner/cyberpunk: reloj orbital, íconos circulares teñidos con el tema y un escudo de seguridad propio. Solo cambia la interfaz: no toca el sistema ni necesita root.
 
-- Android 10 o más nuevo (minSdk 29, targetSdk 35)
-- Kotlin, solo con el framework de Android
-- Fuente JetBrains Mono incluida (licencia en `FONT_LICENSE.txt`)
+Hecho por **ApexTech** · Posadas, Misiones.
 
-## Qué trae
+## Apartados
 
-**Pantalla de inicio**
-- Reloj grande con brillo y glitch RGB cada tanto. Tocarlo abre las alarmas; mantenerlo apretado cambia el tema con un barrido de color.
-- Panel de sistema con datos reales: RAM, almacenamiento, red (wifi / datos / +vpn) y uptime.
-- Batería en formato `[########--]`, cantidad de apps y avisos pendientes.
-- Dock con 4 apps fijas. Por defecto toma teléfono, mensajes, cámara y navegador.
-- Lluvia Matrix de fondo.
-- Deslizar hacia arriba abre las apps. Deslizar hacia abajo abre las notificaciones. Mantener apretado un espacio vacío abre el menú.
+La barra flotante de abajo tiene cinco apartados propios:
 
-**Cajón de apps**
-- Grilla con íconos dentro de un marco tipo visor, teñidos del color del tema:
-  - Android 13+: usa el ícono monocromático oficial de cada app.
-  - Si la app no lo tiene: usa el primer plano del ícono con un filtro "holograma".
-  - Si hay un pack de íconos elegido (Nova/ADW), usa ese.
-- Carpetas automáticas: `/social /media /juegos /tools /otros`.
-- Búsqueda difusa: `wsp` encuentra whatsapp. Los íconos se reacomodan animados y el primer resultado brilla; con Enter se abre.
-- El buscador también hace otras cosas:
-  - Calculadora: `2*3+1`. Tocás el resultado y se copia.
-  - Contactos: escribís un nombre y aparecen debajo, si das el permiso.
-  - Web: `?texto`.
-  - Comandos: `/ayuda` los lista todos.
-- Arrastrar hacia abajo desde arriba de la grilla cierra el cajón.
+- **Inicio:** reloj orbital con anillos de RAM, batería y almacenamiento; clima de Posadas; registro de las últimas notificaciones; reproductor y dock.
+  - 3 toques en el reloj activan el modo pánico.
+  - Mantener apretado el reloj abre el menú rápido.
+- **Apps:** grilla de íconos circulares con filtros, búsqueda instantánea, calculadora y comandos (`/ayuda` los lista).
+- **Notis:** línea de tiempo propia con respuesta rápida, filtros por tipo, control multimedia y aviso de phishing.
+- **Control:** linterna, no molestar, wifi, bluetooth, datos, VPN, rotación y modo eco; brillo, volumen, monitor del sistema y gráfico de red.
+- **Escudo:** puntaje de seguridad y ocho módulos:
+  - auditoría de privacidad
+  - estado del dispositivo
+  - apps espía y de origen dudoso
+  - escáner de red
+  - bóveda (apps ocultas y notas cifradas)
+  - generador de claves y control de filtraciones
+  - verificador de links
+  - registro de accesos
 
-**Menú de cada app (mantener apretado el ícono)**
-- Abrir, fijar en el dock, renombrar, ocultar, info y desinstalar.
-- Bloquear con huella / PIN: al tocar la app pide autenticación y muestra "acceso concedido" o "acceso denegado" con vibración.
+## Seguridad
 
-**Funciones de sistema**
-- **Teñir Android con el tema** (`/fondo`): genera un fondo con el color del tema para la pantalla y el bloqueo. En Android 12+ el sistema toma ese color para Ajustes, teclado, notificaciones y menús.
-- **Avisos**: un punto sobre los íconos con notificaciones sin leer. Hay que habilitarlo una vez en `/avisos`.
-- **Vibración** al tocar y **sonidos de terminal**. Los sonidos están apagados por defecto.
-- **Modo eco**: apaga la lluvia y el glitch. Se activa solo con el ahorro de batería, o a mano con `/eco`.
+- **PIN propio** de 6 dígitos (PBKDF2). Tras 5 errores se bloquea 30 s.
+- **Bóveda cifrada** con AES-256-GCM usando una clave del Android Keystore, que no sale del teléfono.
+- **Apps bloqueadas** con PIN. Las apps ocultas solo se ven dentro de la bóveda.
+- **Foto del intruso:** después de 3 PIN fallidos saca una foto con la cámara frontal, la guarda cifrada y la anota en el registro.
+- **Modo pánico:** oculta notis, control, escudo y las apps bloqueadas. Se sale con PIN.
+- **Modo invitado:** pantalla con solo las apps que elegís. Se sale con PIN.
+- **Anti-phishing:** analiza links y mensajes de las notificaciones sin conexión. Detecta suplantación de bancos y marcas argentinas, acortadores, dominios raros y más.
+- **Claves filtradas:** consulta Have I Been Pwned con k-anonimato. Solo viajan los primeros 5 caracteres del hash SHA-1, nunca la clave.
+- **Wifi inseguro:** avisa en el inicio si la red es abierta o WEP.
 
-**Ajustes** (mantener apretado `apex//shell` arriba, o `/ajustes`)
-- Tema (matrix, ámbar, cyan, rojo, violeta), efectos, packs de íconos y columnas.
-- Permisos, apps ocultas y bloqueadas.
-- Exportar e importar la configuración en `.json`.
+## Temas
 
-## Pantallas y tablets
-
-Las reglas están en `Layout` (`Util.kt`) y se recalculan al girar la pantalla, al usar pantalla dividida o al plegar un plegable.
-
-| | teléfono chico (<360dp) | teléfono | tablet (lado corto ≥ 600dp) |
-|---|---|---|---|
-| reloj | 48sp | 48–64sp según el ancho | 88–104sp |
-| íconos | 90% | 100% | 118% |
-| columnas | 4 | 4 (5–6 en pantallas anchas) | 8–10, con ancho máximo de 980dp centrado |
-| dock | 4 apps | 4 apps | 6 apps |
-| giro | vertical (se puede activar el giro en ajustes) | ídem | gira siempre |
-| menús y ajustes | ancho completo | ancho completo | 520–560dp centrados |
-
-- **Pantallas bajas** (menos de 600dp de alto): modo compacto. Reloj más chico, panel en una línea y sin texto de ayuda.
-- **Carpetas:** si no entran, la fila se desplaza de costado.
-- **Lluvia en tablets:** tiene un tope de 40 columnas, así no consume más que en un teléfono.
-
-**Perfil liviano automático:** en la primera ejecución, si el equipo tiene menos de 3 GB de RAM o Android lo marca como de baja memoria, arranca en modo eco. Lo mismo pasa si las animaciones del sistema están desactivadas en Opciones de desarrollador.
+Hay cuatro paletas: **netrunner**, **orbital**, **arasaka** y **night city**. Al cambiar de tema se puede regenerar el fondo orbital de la pantalla de bloqueo.
 
 ## Rendimiento
 
-- Íconos procesados una sola vez y guardados en memoria. Los monocromáticos ocupan 1 byte por píxel.
-- El teñido lo hace la GPU al dibujar: cambiar de tema no reprocesa nada.
-- Animaciones solo de transparencia, escala y posición.
-- Lluvia a ~22 cuadros por segundo y solo con el inicio visible.
-- Reloj por evento del sistema (1 vez por minuto) y batería solo cuando cambia.
-- Lista de apps en segundo plano; se recarga solo al instalar o desinstalar algo.
-- R8 + recorte de recursos. Sin librerías, el APK queda en unos cientos de KB.
+- Sin blur, sin librerías y sin AndroidX: el APK pesa muy poco.
+- Las animaciones usan solo transparencia, escala y desplazamiento, que resuelve la GPU.
+- El anillo del reloj gira como una capa ya dibujada.
+- Todo se actualiza solo mientras está en pantalla.
+- **Modo eco** apaga los giros y efectos. Se activa solo con el ahorro de batería, o siempre en teléfonos con menos de 3 GB de RAM.
+- En tablets el contenido se centra y limita el ancho, el dock tiene 6 lugares y la pantalla gira.
 
 ## Cómo compilarlo
 
@@ -84,7 +59,7 @@ Las reglas están en `Layout` (`Util.kt`) y se recalculan al girar la pantalla, 
 ### Opción B — GitHub (sin instalar nada)
 1. Subí la carpeta a un repo de GitHub, en la rama `main`.
 2. La acción `.github/workflows/build.yml` compila sola.
-3. Descargá el APK desde **Actions → la última ejecución → Artifacts → apex-shell**.
+3. Descargá el APK desde **Releases** (o desde **Actions → la última ejecución → Artifacts**).
 4. Instalalo en el teléfono. Tenés que permitir "instalar apps desconocidas".
 
 ### Fijarlo como launcher
@@ -112,15 +87,24 @@ Sin configuración, el release se firma con la clave de debug: sirve para instal
    - `APEX_KEY_PASSWORD`
 4. La acción genera también el `.aab`, que es lo que se sube a la Play Store.
 
-Para publicarla, la Play Store va a pedir justificar dos permisos:
-- `REQUEST_DELETE_PACKAGES`: es un launcher con opción de desinstalar.
-- `READ_CONTACTS`: búsqueda de contactos, opcional.
+## Permisos
 
-## Límites conocidos
+| Permiso | Para qué | Cuándo se pide |
+|---|---|---|
+| Acceso a notificaciones | Apartado notis, badges, anti-phishing, multimedia | Lo activás en ajustes |
+| QUERY_ALL_PACKAGES | Auditoría y detector de apps espía | Al instalar |
+| Cámara | Foto del intruso | Al activar la función |
+| Ubicación | Leer el nombre y la seguridad del wifi (Android lo exige) | Al tocar el botón en Red |
+| WRITE_SETTINGS | Brillo y rotación desde Control | Lo activás en ajustes |
+| Contactos | Buscar contactos | Con `/contactos` |
+| Internet | Clima y consulta de claves filtradas | Al instalar |
 
-- El bloqueo de apps protege la apertura **desde el launcher**. Si la app se abre desde una notificación o desde recientes, no lo pide. Para bloqueo total haría falta un servicio de accesibilidad.
-- Deslizar hacia abajo para abrir notificaciones usa una API interna. Algunos fabricantes la bloquean; en ese caso no pasa nada.
-- La pantalla de bloqueo solo se puede cambiar con el fondo de pantalla (sin root).
-- El teñido de todo el sistema depende de Android 12+ y de que el fabricante respete el color del fondo. Samsung y Pixel lo hacen.
+Para publicarla en la Play Store, Google va a pedir justificar QUERY_ALL_PACKAGES, REQUEST_DELETE_PACKAGES y el acceso a notificaciones. Para uso propio o por APK no hace falta.
 
-ApexTech · Posadas, Misiones
+## Límites de Android
+
+- **Pantalla de bloqueo:** un launcher solo puede cambiar su fondo, no reemplazarla.
+- **Wifi, bluetooth y datos:** desde Android 10 una app no puede prenderlos directamente, así que se abre el panel del sistema.
+- **Modo invitado:** no puede bloquear la cortina de notificaciones del sistema. Para invitados frecuentes conviene el usuario invitado de Android.
+- **Escáner de red:** muestra IPs, puertos abiertos y tipo de equipo. Android no deja ver las MAC.
+- **Detector de apps espía:** es heurístico (permisos, origen y antigüedad). No reemplaza un antivirus.

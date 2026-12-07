@@ -2,3 +2,7 @@ La fuente incluida (app/src/main/res/font/jbmono_*.ttf) es JetBrains Mono NL,
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono),
 distribuida bajo la SIL Open Font License 1.1 (https://openfontlicense.org).
 Se incluye un subconjunto (latín, puntuación, flechas y bloques) para achicar el APK.
+
+La fuente Sora (app/src/main/res/font/sora_*.ttf),
+Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font),
+también se distribuye bajo la SIL Open Font License 1.1 (https://openfontlicense.org).

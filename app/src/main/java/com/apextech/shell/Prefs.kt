@@ -28,6 +28,26 @@ class Prefs(ctx: Context) {
     var rotate by B("rotate", false)          // girar la pantalla en teléfonos (en tablets siempre gira)
     var perfChecked by B("perf_checked", false)
 
+    var spin by B("spin", true)               // anillo del reloj girando
+    var chargeAnim by B("charge_anim", true)
+    var weather by B("weather", true)
+
+    // seguridad
+    var antiPhishing by B("anti_phishing", true)
+    var wifiAlert by B("wifi_alert", true)
+    var intruderPhoto by B("intruder_photo", false)
+    var panic by B("panic", false)
+    var guest by B("guest", false)
+    var lockWallAuto by B("lock_wall_auto", true)
+
+    var guestApps: Set<String>
+        get() = HashSet(sp.getStringSet("guest_apps", null) ?: emptySet())
+        set(v) { sp.edit().putStringSet("guest_apps", HashSet(v)).apply() }
+
+    var ignoredRisks: Set<String>
+        get() = HashSet(sp.getStringSet("ignored_risks", null) ?: emptySet())
+        set(v) { sp.edit().putStringSet("ignored_risks", HashSet(v)).apply() }
+
     // íconos
     var tintIcons by B("tint_icons", true)
 
