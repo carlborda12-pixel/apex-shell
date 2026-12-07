@@ -225,12 +225,30 @@ fun spans(vararg parts: Pair<String, Int>): CharSequence {
 
 // ---------- constructores de vistas ----------
 
+/**
+ * Escala de la interfaz: achica un poco en pantallas angostas, agranda en tablets y
+ * frena el tamaño de letra del sistema en 115 % para que nada se pise.
+ */
+object UiScale {
+    var f = 1f
+        private set
+
+    fun update(ctx: Context) {
+        val c = ctx.resources.configuration
+        val base = when { c.smallestScreenWidthDp >= 600 -> 1.08f; c.screenWidthDp < 340 -> 0.88f; c.screenWidthDp < 380 -> 0.94f; else -> 1f }
+        f = base * minOf(1f, 1.15f / c.fontScale.coerceAtLeast(0.5f))
+    }
+}
+
+/** Fila de botones o chips que baja a otra línea si no entra (centrada). */
+fun Context.btnRow(): FlowLayout = FlowLayout(this).apply { center = true }
+
 fun Context.text(
     t: CharSequence = "", size: Float = 13f, color: Int = T.p.text, mono: Boolean = false,
     bold: Boolean = false, spacing: Float = 0f, center: Boolean = false, lines: Int = 0
 ): TextView = TextView(this).apply {
     text = t
-    textSize = size
+    textSize = size * UiScale.f
     setTextColor(color)
     typeface = when {
         mono && bold -> Fonts.monoBold(context)
@@ -255,6 +273,7 @@ fun Context.chip(t: String, on: Boolean = false, color: Int = T.p.primary, onCli
     text(t, 11f, if (on) Color.BLACK else T.p.muted, mono = true).apply {
         background = Bg.pill(context, if (on) color else Color.TRANSPARENT, if (on) color else T.p.line)
         setPadding(dp(12), dp(6), dp(12), dp(6))
+        isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
         if (onClick != null) setOnClickListener(onClick)
     }
 
@@ -266,7 +285,9 @@ fun Context.act(t: String, kind: Int = 0, color: Int = T.p.primary, onClick: ((V
             2 -> Bg.pill(context, withAlpha(color, 0x18), withAlpha(color, 0x88))
             else -> Bg.pill(context, Color.TRANSPARENT, T.p.line)
         }
-        setPadding(dp(12), dp(6), dp(12), dp(6))
+        setPadding(dp(12), dp(7), dp(12), dp(7))
+        isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
+        minHeight = dp(32); gravity = Gravity.CENTER
         if (onClick != null) setOnClickListener(onClick)
     }
 

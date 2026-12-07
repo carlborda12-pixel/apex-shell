@@ -1,4 +1,4 @@
-# Apex Shell v3.3 · launcher orbital para Android
+# Apex Shell v3.4 · launcher orbital para Android
 
 Launcher para Android 10 o superior con estética netrunner/cyberpunk: reloj orbital, íconos circulares teñidos con el tema y un escudo de seguridad propio. Solo cambia la interfaz: no toca el sistema ni necesita root.
 
@@ -42,6 +42,11 @@ La barra flotante de abajo tiene cinco apartados propios:
 - **Analizador de APK:** tocás un `.apk` en Descargas y elegís Apex. Te muestra permisos, firma, riesgo y si la firma no coincide con la app instalada (copia modificada).
 
 ## Inicio
+
+- **Constelación** (estilo por defecto): tu teléfono en el centro, con la batería alrededor.
+  - Alrededor aparecen tu wifi y sus equipos, tus sistemas monitoreados, las apps más activas y las amenazas bloqueadas.
+  - Las líneas laten con el tráfico del firewall. Tocás una estrella y te lleva a su detalle.
+  - El estilo orbital clásico sigue disponible desde el menú del reloj.
 
 - **Widgets de Android** en el inicio.
 - **Modo foco:** pausa las apps que distraen. Sus avisos esperan y abrirlas pide 5 segundos de pausa.

@@ -383,7 +383,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
             val flags = FlowLayout(a)
             for (f in ap.flags) flags.addView(a.text(f, 9f, withAlpha(T.p.danger, 0xEE), mono = true).apply { background = Bg.pill(a, 0, withAlpha(T.p.danger, 0x88)); setPadding(a.dp(8), a.dp(3), a.dp(8), a.dp(3)) })
             k.addView(flags, lp().m(t = a.dp(10)))
-            val acts = a.hbox()
+            val acts = a.btnRow()
             acts.addView(a.act("desinstalar", 1, T.p.danger) { uninstall(ap.pkg) }, lp(WRAP, WRAP).m(r = a.dp(8)))
             acts.addView(a.act("quitar permisos") { appDetails(ap.pkg) }, lp(WRAP, WRAP).m(r = a.dp(8)))
             acts.addView(a.act("ignorar") { a.prefs.ignoredRisks = a.prefs.ignoredRisks + ap.pkg; scanAll { show("spy") } })
@@ -405,7 +405,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
 
     private fun net(): View {
         val c = page("NET.SCAN", "ネット", "escáner de red")
-        val tabs = a.hbox(Gravity.CENTER)
+        val tabs = a.btnRow()
         for ((k, l) in listOf("cerca" to "redes cercanas", "mia" to "equipos en mi red")) {
             tabs.addView(a.chip(l, netTab == k) { a.fx.tap(it); netTab = k; show("net") }, lp(WRAP, WRAP).m(l = a.dp(4), r = a.dp(4)))
         }
@@ -527,6 +527,10 @@ class ShieldPage(a: MainActivity) : Page(a) {
             btn.text = "escaneando…"; status.text = "escaneando ${i.ip?.substringBeforeLast('.')}.0/24 · tarda unos 30 s"
             NetScan.scan(i, found = { d -> if (sub == "net" && netTab == "mia") addDev(d) }, done = { all ->
                 netScanning = false; devs = ArrayList(all)
+                try {
+                    val arr = org.json.JSONArray(); all.take(12).forEach { d -> arr.put(org.json.JSONObject().put("ip", d.ip).put("n", d.name ?: d.kind).put("w", d.warn)) }
+                    a.prefs.sp.edit().putString("net_last", org.json.JSONObject().put("ssid", i.ssid ?: "").put("d", arr).toString()).apply()
+                } catch (e: Exception) { }
                 if (sub == "net" && netTab == "mia") { radar.scanning(false); btn.text = "escanear de nuevo"; status.text = "${all.size} dispositivos · ${all.count { it.warn }} para revisar" }
             }, ctx = a)
         }
@@ -600,7 +604,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
             sText.text = PassGen.strength(bits); sText.setTextColor(col)
             sSub.text = "$bits bits de entropía"
         }
-        val btns = a.hbox(Gravity.CENTER)
+        val btns = a.btnRow()
         btns.addView(a.act("copiar", 2) { copySecret(pw) }, lp(WRAP, WRAP).m(r = a.dp(8)))
         btns.addView(a.act("otra") { regen(pwV) { paint() } }, lp(WRAP, WRAP).m(r = a.dp(8)))
         btns.addView(a.act("¿filtrada?") { leak(pw) })
@@ -733,7 +737,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
             k.addView(rr)
         }
         out.addView(k, lp().m(t = a.dp(12)))
-        val acts = a.hbox(Gravity.CENTER)
+        val acts = a.btnRow()
         acts.addView(a.act("no abrir", 1) { out.removeAllViews() }, lp(WRAP, WRAP).m(r = a.dp(8)))
         acts.addView(a.act("abrir igual") { a.open(Intent(Intent.ACTION_VIEW, Uri.parse(if (u.contains("://")) u else "https://$u"))) }, lp(WRAP, WRAP).m(r = a.dp(8)))
         acts.addView(a.act("copiar") { a.copy(u) })
@@ -762,7 +766,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
             val col = a.vbox()
             col.addView(a.text("intruso detectado", 15f))
             col.addView(a.text("${df.format(Date(intr.t))} · ${intr.detail}\nintentó abrir: ${intr.what}", 10f, T.p.muted, mono = true).apply { setLineSpacing(a.dp(2).toFloat(), 1f) }, lp().m(t = a.dp(4)))
-            val ac = a.hbox()
+            val ac = a.btnRow()
             ac.addView(a.act("ver foto", 1, T.p.danger) {
                 BG.execute { val b = Vault.loadPhoto(a, intr.photo!!); MAIN.post { if (b != null) a.sheet.custom("foto del intruso", ImageView(a).apply { setImageBitmap(b); adjustViewBounds = true }) } }
             }, lp(WRAP, WRAP).m(r = a.dp(8)))
@@ -811,12 +815,14 @@ class ShieldPage(a: MainActivity) : Page(a) {
 /** Contenedor que acomoda chips en varias líneas. */
 class FlowLayout(ctx: android.content.Context) : android.view.ViewGroup(ctx) {
     private val gap = ctx.dp(6)
+    var center = false
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws)
         var x = 0; var y = 0; var rowH = 0
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            measureChild(c, ws, hs)
+            if (c.visibility == GONE) continue
+            measureChild(c, MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), hs)
             if (x + c.measuredWidth > w && x > 0) { x = 0; y += rowH + gap; rowH = 0 }
             x += c.measuredWidth + gap; rowH = maxOf(rowH, c.measuredHeight)
         }
@@ -824,12 +830,25 @@ class FlowLayout(ctx: android.content.Context) : android.view.ViewGroup(ctx) {
     }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
-        var x = 0; var y = 0; var rowH = 0
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (x + c.measuredWidth > w && x > 0) { x = 0; y += rowH + gap; rowH = 0 }
-            c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
-            x += c.measuredWidth + gap; rowH = maxOf(rowH, c.measuredHeight)
+        var y = 0; var i = 0
+        while (i < childCount) {
+            // armar una línea
+            var x = 0; var rowH = 0; var j = i
+            while (j < childCount) {
+                val c = getChildAt(j)
+                if (c.visibility == GONE) { j++; continue }
+                if (x + c.measuredWidth > w && x > 0) break
+                x += c.measuredWidth + gap; rowH = maxOf(rowH, c.measuredHeight); j++
+            }
+            var cx = if (center) ((w - (x - gap)) / 2).coerceAtLeast(0) else 0
+            for (k in i until j) {
+                val c = getChildAt(k)
+                if (c.visibility == GONE) continue
+                val cw = minOf(c.measuredWidth, w)
+                c.layout(cx, y + (rowH - c.measuredHeight) / 2, cx + cw, y + (rowH - c.measuredHeight) / 2 + c.measuredHeight)
+                cx += cw + gap
+            }
+            y += rowH + gap; i = if (j == i) i + 1 else j
         }
     }
     override fun generateLayoutParams(p: android.view.ViewGroup.LayoutParams?) = android.view.ViewGroup.LayoutParams(p)

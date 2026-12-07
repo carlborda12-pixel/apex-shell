@@ -72,7 +72,7 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- receptores
     private val tick = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { home.updateTime(true); home.updateStats(); launcher.checkAuto(); launcher.updateChips() }
+        override fun onReceive(c: Context, i: Intent) { home.updateTime(true); home.updateStats(); launcher.checkAuto(); launcher.updateChips(); if (current == "inicio") home.updateConstellation() }
     }
     private val power = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -100,12 +100,14 @@ class MainActivity : Activity() {
         fx = Fx(this, prefs)
         icons = IconLoader(this)
         spec = Layout.of(this)
+        UiScale.update(this)
         Notify.channels(this)
         try { ApexJob.schedule(this) } catch (e: Exception) { }
         applyOrientation()
         lightProfileIfNeeded()
         build()
         launcher = LauncherUi(this)
+        FwStore.pulses += { e -> MAIN.post { if (current == "inicio") home.constellation.pulse(if (e.blocked) "threat" else "app:" + e.app, if (e.blocked) T.p.danger else T.p.accent, !e.blocked) } }
         registerSystem(packages, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_CHANGED); addAction(Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
@@ -156,7 +158,7 @@ class MainActivity : Activity() {
             val p = Ui.insets(ins)
             val ime = Ui.imeVisible(ins)
             insetTop = p[1]; insetBottom = p[3]
-            pagesHost.setPadding(p[0], p[1], p[2], if (ime) p[3] else 0)
+            pagesHost.setPadding(p[0], p[1], p[2], p[3])
             (nav.layoutParams as FrameLayout.LayoutParams).bottomMargin = p[3] + dp(18)
             nav.visibility = if (ime || prefs.guest) View.GONE else View.VISIBLE
             appsPage.setKeyboard(ime)
@@ -330,10 +332,12 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val old = spec
-        spec = Layout.of(this)
-        if (old != spec) rebuild()
+        val old = spec; val oldScale = UiScale.f
+        spec = Layout.of(this); UiScale.update(this)
+        if (old != spec || oldScale != UiScale.f) rebuild()
     }
+
+    fun rebuildUi() = rebuild()
 
     private fun rebuild() {
         pages[current]?.onHide()
@@ -511,6 +515,7 @@ class MainActivity : Activity() {
         }
         for (i in 0 until home.dock.childCount) home.dock.getChildAt(i).invalidate()
         home.updateFeed()
+        if (current == "inicio") home.updateConstellation()
         if (current == "notis") notis.refresh()
     }
 
@@ -648,7 +653,7 @@ class MainActivity : Activity() {
         (prefs.ecoAuto && getSystemService(PowerManager::class.java).isPowerSaveMode)
 
     fun applyEffects() {
-        if (current == "inicio") { if (prefs.spin && !eco()) home.clock.ticks.startSpin() else home.clock.ticks.stopSpin() }
+        if (current == "inicio") { if (prefs.spin && !eco()) home.clock.ticks.startSpin() else home.clock.ticks.stopSpin(); home.constellation.animate = prefs.spin && !eco() }
         home.updateStats()
     }
 

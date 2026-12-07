@@ -36,6 +36,7 @@ object FwStore {
     @Volatile var blockedTotal = 0
     @Volatile var since = 0L
     var listener: (() -> Unit)? = null
+    val pulses = java.util.concurrent.CopyOnWriteArrayList<(Entry) -> Unit>()
 
     fun reset() { synchronized(log) { log.clear() }; apps.clear(); total = 0; blockedTotal = 0; since = System.currentTimeMillis() }
 
@@ -44,6 +45,7 @@ object FwStore {
         total++; if (e.blocked) blockedTotal++
         apps.getOrPut(e.uid) { AppStat(e.uid, e.app) }.let { it.queries++; if (e.blocked) it.blocked++; if (it.domains.size < 300) it.domains += e.domain }
         listener?.let { MAIN.post(it) }
+        for (p in pulses) p(e)
     }
 
     fun recent(n: Int): List<Entry> = synchronized(log) { log.take(n) }

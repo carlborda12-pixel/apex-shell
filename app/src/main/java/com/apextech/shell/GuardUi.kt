@@ -100,7 +100,7 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
                 c.addView(a.text(k.url, 11f, T.p.muted, mono = true, center = true).apply { setTextIsSelectable(true) }, lp().m(t = a.dp(6)))
                 c.addView(s.card().apply { for ((l, t) in r.reasons) addView(note(l, t)) }, lp().m(t = a.dp(12)))
                 if (r.level >= 1) c.addView(a.text("en la calle, revisá que el qr no sea una calcomanía pegada encima del original", 10f, T.p.accent, mono = true, center = true), lp().m(t = a.dp(8)))
-                val b = a.hbox(Gravity.CENTER)
+                val b = a.btnRow()
                 b.addView(a.act(if (r.level == 2) "no abrir" else "cerrar", 1) { qr = null; s.show("qr") }, lp(WRAP, WRAP).m(r = a.dp(8)))
                 b.addView(a.act("abrir", 2, if (r.level == 2) T.p.danger else T.p.primary) { a.open(Intent(Intent.ACTION_VIEW, Uri.parse(k.url))) }, lp(WRAP, WRAP).m(r = a.dp(8)))
                 b.addView(a.act("copiar") { a.copy(k.url) })
@@ -115,7 +115,7 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
                     k.password?.let { addView(kv("contraseña", it)) }
                     addView(note(if (bad) 2 else 0, if (bad) "red insegura: cualquiera cerca puede ver tu tráfico. usá vpn o datos" else "red con contraseña y cifrado"))
                 }, lp())
-                val b = a.hbox(Gravity.CENTER)
+                val b = a.btnRow()
                 k.password?.let { pw -> b.addView(a.act("copiar clave", 1) { a.copy(pw) }, lp(WRAP, WRAP).m(r = a.dp(8))) }
                 b.addView(a.act("ajustes wifi", 2) { a.open(Intent(Settings.Panel.ACTION_WIFI)) })
                 c.addView(b, lp().m(t = a.dp(12)))
@@ -155,7 +155,7 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
         val c = s.page("2FA", "認証", "autenticador")
         c.addView(a.text("códigos cifrados con aes-256 · protegidos con tu pin", 10f, T.p.muted, mono = true, center = true), lp())
         val accs = Totp.load(a)
-        val b = a.hbox(Gravity.CENTER)
+        val b = a.btnRow()
         b.addView(a.act("escanear qr", 1) { QrScan.scan(a, onResult = { r -> if (r.startsWith("otpauth", true)) addTotp(r) else a.flash("ese qr no es de 2fa", true) }, onError = { a.flash(it, true) }) }, lp(WRAP, WRAP).m(r = a.dp(8)))
         b.addView(a.act("cargar clave", 2) { manualTotp() })
         c.addView(b, lp().m(t = a.dp(10), b = a.dp(12)))
@@ -345,7 +345,7 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
             addView(a.text("sistemas en línea · revisa cada hora", 10f, T.p.muted, mono = true, center = true), lp().m(t = a.dp(4)))
             val at = a.prefs.sp.getLong("mon_at", 0)
             if (at > 0) addView(a.text("última revisión: ${dm.format(Date(at))}", 9.5f, T.p.muted, mono = true, center = true), lp().m(t = a.dp(2)))
-            val b = a.hbox(Gravity.CENTER)
+            val b = a.btnRow()
             b.addView(a.act(if (monBusy) "revisando…" else "revisar ahora", 1) {
                 if (monBusy || sites.isEmpty()) return@act
                 monBusy = true; s.show("monitor")
@@ -416,7 +416,7 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
         if (lp2?.isPrivateDnsActive == true && lp2.privateDnsServerName != null) c.addView(s.card(18, T.p.accent).apply {
             addView(note(1, "tenés dns privado fijo (${lp2.privateDnsServerName}): android lo usa por fuera del firewall. para que funcione, poné dns privado en \"automático\""))
         }, lp().m(t = a.dp(8)))
-        val tabs = a.hbox(Gravity.CENTER)
+        val tabs = a.btnRow()
         for ((k, l) in listOf("vivo" to "en vivo", "apps" to "por app", "reglas" to "reglas")) tabs.addView(a.chip(l, fwTab == k) { fwTab = k; s.show("fw") }, lp(WRAP, WRAP).m(l = a.dp(3), r = a.dp(3)))
         c.addView(tabs, lp().m(t = a.dp(12), b = a.dp(10)))
         val list = a.vbox()

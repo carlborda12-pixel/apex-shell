@@ -29,6 +29,7 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         T.p = prefs.palette
+        UiScale.update(this)
         fx = Fx(this, prefs)
         frame = FrameLayout(this)
         scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false }

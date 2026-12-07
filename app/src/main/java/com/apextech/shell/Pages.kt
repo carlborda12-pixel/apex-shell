@@ -49,7 +49,7 @@ abstract class Page(val a: MainActivity) {
         isFillViewport = true
         clipToPadding = false
         content.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(120))
-        addView(content)
+        addView(content, FrameLayout.LayoutParams(if (a.spec.tablet) minOf(a.dp(640), a.resources.displayMetrics.widthPixels) else MATCH, WRAP, Gravity.CENTER_HORIZONTAL))
     }
 }
 
@@ -60,6 +60,11 @@ class HomePage(a: MainActivity) : Page(a) {
     private val content = a.vbox(Gravity.CENTER_HORIZONTAL)
     override val root = scroll(content)
     val clock = OrbitalClock(a)
+    val constellation = ConstellationView(a)
+    val starStyle = a.prefs.sp.getString("home_style", "constelacion") == "constelacion"
+    private val bigTime = HackText(a)
+    private val bigDate = a.text("", 11f, T.p.muted, mono = true, center = true, spacing = 0.12f)
+    private val legend = a.btnRow()
     private val sysTag = a.tag("SYS.OK", T.p.accent, filled = true)
     private val headLabel = a.label("アペックス // ${android.os.Build.MODEL.lowercase()}")
     private val wifiAlert = a.vbox().apply { visibility = View.GONE }
@@ -85,8 +90,24 @@ class HomePage(a: MainActivity) : Page(a) {
         val head = a.hbox(Gravity.CENTER)
         head.addView(headLabel); head.addView(sysTag, lp(WRAP, WRAP).m(l = a.dp(8)))
         content.addView(head, lp(WRAP, WRAP))
-        content.addView(clock, lp(a.dp(a.spec.clockDp), a.dp(a.spec.clockDp)).m(t = a.dp(6)))
-        clock.setSizeDp(a.spec.clockDp)
+        if (starStyle) {
+            bigTime.setTypeface(Fonts.monoBold(a)); bigTime.setTextSizePx(a.sp(if (a.spec.compact) 46f else 56f) * UiScale.f); bigTime.setColor(T.p.text)
+            content.addView(bigTime, lp(WRAP, WRAP).m(t = a.dp(8)))
+            content.addView(bigDate, lp(WRAP, WRAP).m(t = a.dp(2)))
+            val side = minOf(a.resources.displayMetrics.widthPixels - a.dp(24), a.dp(if (a.spec.tablet) 460 else 400))
+            val h = if (a.spec.compact) (side * 0.82f).toInt() else (side * 0.92f).toInt()
+            content.addView(constellation, lp(side, h).m(t = a.dp(4)))
+            for ((c, l) in listOf(T.p.primary to "sistemas", T.p.secondary to "red", T.p.accent to "apps", T.p.danger to "amenazas"))
+                legend.addView(a.text(spans("● " to c, l to T.p.muted), 9.5f, mono = true))
+            content.addView(legend, lp().m(t = a.dp(2)))
+            constellation.onTap = { n -> onStar(n) }
+            constellation.onLong = { a.fx.long(constellation); onClockLong() }
+            bigTime.setOnClickListener { onClockTap() }
+            bigTime.setOnLongClickListener { a.fx.long(it); onClockLong(); true }
+        } else {
+            content.addView(clock, lp(a.dp(a.spec.clockDp), a.dp(a.spec.clockDp)).m(t = a.dp(6)))
+            clock.setSizeDp(a.spec.clockDp)
+        }
         content.addView(weatherRow, lp(MATCH, WRAP).m(t = a.dp(6)))
         content.addView(modeRow, lp(MATCH, WRAP).m(t = a.dp(8)))
 
@@ -144,9 +165,32 @@ class HomePage(a: MainActivity) : Page(a) {
         MAIN.postDelayed({ if (taps == 1 && System.currentTimeMillis() - lastTap >= 440) { taps = 0; a.open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) } }, 460)
     }
 
+    /** Tocar una estrella te lleva a lo que representa. */
+    private fun onStar(n: ConstellationView.Node?) {
+        if (n == null) { a.go("escudo"); return }
+        when (n.kind) {
+            "sys" -> { a.go("escudo"); a.shield.show("monitor") }
+            "net", "dev" -> { a.go("escudo"); a.shield.show("net") }
+            "fwapp", "threat" -> { a.go("escudo"); a.shield.show("fw") }
+            "watch" -> { a.go("escudo"); a.shield.show("watch") }
+            "app" -> a.apps.firstOrNull { "pkg:" + it.pkg == n.key }?.let { a.launch(it, null) }
+            else -> a.go("escudo")
+        }
+    }
+
+    /** Recalcula las estrellas (al mostrar el inicio, cada minuto y con avisos nuevos). */
+    fun updateConstellation() {
+        if (!starStyle) return
+        if (a.prefs.panic || a.prefs.guest) { constellation.setNodes(emptyList()); return }
+        constellation.setNodes(ConstellationData.build(a))
+    }
+
     private fun onClockLong() {
         if (a.prefs.panic) { a.exitPanic(); return }
         a.sheet.menu("apex//shell", listOf(
+            Sheet.Row("estilo de inicio: ${if (starStyle) "orbital" else "constelación"}", T.p.secondary, R.drawable.ic_refresh) {
+                a.prefs.sp.edit().putString("home_style", if (starStyle) "orbital" else "constelacion").apply(); a.rebuildUi()
+            },
             Sheet.Row("ajustes", T.p.primary, R.drawable.ic_gear) { a.openSettings() },
             Sheet.Row("cambiar tema · ${T.p.next().label}", 0, R.drawable.ic_refresh) { a.changePalette(T.p.next()) },
             Sheet.Row("fondo orbital de bloqueo", 0, R.drawable.ic_lock) { a.applyWallpaper() },
@@ -165,6 +209,10 @@ class HomePage(a: MainActivity) : Page(a) {
         val t = timeFmt.format(now)
         clock.time.setText(t)
         clock.date.text = dateFmt.format(now).lowercase().replace(".", "")
+        if (starStyle) {
+            bigTime.setText(t); bigDate.text = clock.date.text
+            if (glitchOnChange && lastMinute.isNotEmpty() && t != lastMinute && a.prefs.glitch && !a.eco()) bigTime.glitch()
+        }
         if (glitchOnChange && lastMinute.isNotEmpty() && t != lastMinute && a.prefs.glitch && !a.eco()) clock.time.glitch()
         lastMinute = t
     }
@@ -172,6 +220,8 @@ class HomePage(a: MainActivity) : Page(a) {
     fun updateStats() {
         val ram = SysStats.ram(a); val rom = SysStats.rom(); val bat = SysStats.bat(a)
         clock.setData(ram[2].toFloat(), bat.level / 100f, rom[2].toFloat())
+        constellation.battery = bat.level / 100f; constellation.charging = bat.charging
+        constellation.centerLabel = "${bat.level}%"; constellation.invalidate()
         sysTag.text = when { a.prefs.panic -> "SYS.OK"; a.eco() -> "ECO"; bat.charging -> "⚡ ${bat.level}%"; else -> "SYS.OK" }
     }
 
@@ -261,15 +311,19 @@ class HomePage(a: MainActivity) : Page(a) {
     }
 
     fun intro() {
-        clock.time.scramble(600, 80)
-        clock.arcs.reveal()
+        if (starStyle) { bigTime.scramble(600, 80); constellation.alpha = 0f; constellation.scaleX = 0.85f; constellation.scaleY = 0.85f; constellation.anim(600).alpha(1f).scaleX(1f).scaleY(1f).start() }
+        else { clock.time.scramble(600, 80); clock.arcs.reveal() }
         var k = 0
         for (v in listOf(weatherRow, feedCard, mini)) if (v.visibility == View.VISIBLE) v.popIn(k++, 70)
         for (i in 0 until dock.childCount) dock.getChildAt(i).popIn(k++, 60)
     }
 
-    override fun onShow() { if (a.prefs.spin && !a.eco()) clock.ticks.startSpin(); intro() }
-    override fun onHide() { clock.ticks.stopSpin() }
+    override fun onShow() {
+        if (a.prefs.spin && !a.eco()) clock.ticks.startSpin()
+        constellation.animate = a.prefs.spin && !a.eco()
+        updateConstellation(); intro()
+    }
+    override fun onHide() { clock.ticks.stopSpin(); constellation.animate = false }
 }
 
 // ============================================================================

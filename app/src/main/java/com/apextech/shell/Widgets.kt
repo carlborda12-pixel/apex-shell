@@ -713,9 +713,10 @@ class NavBar(ctx: Context) : FrameLayout(ctx) {
             wrap.addView(b, flp(WRAP, WRAP, Gravity.TOP or Gravity.END))
             badges[it.key] = b
             cell.addView(wrap)
-            cell.addView(context.text(it.label, 10f, T.p.muted, mono = true, spacing = 0.06f).apply { setPadding(0, dp(3), 0, 0) })
+            cell.addView(context.text(it.label, 10f, T.p.muted, mono = true, spacing = 0.04f, lines = 1).apply { setPadding(0, dp(3), 0, 0) })
             cell.setOnClickListener { _ -> onSelect?.invoke(it.key) }
-            row.addView(cell, lp(dp(66), MATCH))
+            val cellW = minOf(dp(66), (resources.displayMetrics.widthPixels - dp(40)) / items.size.coerceAtLeast(1))
+            row.addView(cell, lp(cellW, MATCH))
             views[it.key] = cell
         }
         if (selected.isNotEmpty()) select(selected, false)

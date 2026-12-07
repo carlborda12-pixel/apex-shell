@@ -164,7 +164,7 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
         val f = field("texto a hashear", multi = true)
         c.addView(f, lp())
         val out = a.vbox().also { hashOut = it }
-        val btns = a.hbox(Gravity.CENTER)
+        val btns = a.btnRow()
         btns.addView(a.act("hashear texto", 1) {
             hideKb(f); out.removeAllViews()
             val t = f.text.toString()
@@ -550,7 +550,7 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
     private fun kev(): View {
         val c = s.page("LAB.KEV", "脆弱性", "vulnerabilidades explotadas", "lab")
         c.addView(a.text("catálogo de cisa (ee.uu.) de fallas que ya se están usando en ataques reales", 10f, T.p.muted, mono = true, center = true), lp())
-        val chips = a.hbox(Gravity.CENTER)
+        val chips = a.btnRow()
         for ((k, l) in listOf("mias" to "te afectan", "nuevas" to "últimas", "ransom" to "ransomware")) {
             chips.addView(a.chip(l, kevFilter == k) { kevFilter = k; s.show("lab:kev") }, lp(WRAP, WRAP).m(l = a.dp(3), r = a.dp(3)))
         }
@@ -624,7 +624,7 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
             addView(a.text(q.body, 14f).apply { setLineSpacing(a.dp(3).toFloat(), 1f) }, lp().m(t = a.dp(12)))
         }, lp().m(t = a.dp(10)))
         val res = a.vbox()
-        val btns = a.hbox(Gravity.CENTER)
+        val btns = a.btnRow()
         fun answer(saysScam: Boolean) {
             btns.visibility = View.GONE
             val right = saysScam == q.scam

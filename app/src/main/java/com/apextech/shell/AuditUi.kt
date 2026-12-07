@@ -61,7 +61,7 @@ class AuditUi(private val a: MainActivity, private val s: ShieldPage) {
             }, lp(a.dp(68), a.dp(68)).m(t = a.dp(6)))
             addView(a.text("escaneá el qr de tu sistema", 15f, center = true), lp().m(t = a.dp(12)))
             addView(a.text("lo generás en el panel de admin. va firmado por apextech y vence en minutos", 10f, T.p.muted, mono = true, center = true), lp().m(t = a.dp(4)))
-            val b = a.hbox(Gravity.CENTER)
+            val b = a.btnRow()
             b.addView(a.act("escanear qr", 1) { scan() }, lp(WRAP, WRAP).m(r = a.dp(8)))
             b.addView(a.act("pegar código", 2) { paste() })
             addView(b, lp().m(t = a.dp(14), b = a.dp(6)))
@@ -208,7 +208,7 @@ class AuditUi(private val a: MainActivity, private val s: ShieldPage) {
         })
         c.addView(oks, lp())
 
-        val acts = a.hbox(Gravity.CENTER)
+        val acts = a.btnRow()
         acts.addView(a.act("guardar pdf", 1) { savePdf(r) }, lp(WRAP, WRAP).m(r = a.dp(8)))
         acts.addView(a.act("borrar") {
             a.pin.ask("borrar informe", r.name, onOk = { SysAudit.delete(a, r.at); current = null; s.show("sys") })
