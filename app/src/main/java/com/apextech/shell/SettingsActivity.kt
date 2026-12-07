@@ -165,7 +165,7 @@ class SettingsActivity : Activity() {
         action("apps ocultas", "${prefs.hidden.size} · en la bóveda") { toMain("vault") }
         action("apps bloqueadas", prefs.locked.size.toString()) { toMain("locked") }
         action("restaurar dock por defecto", "") {
-            prefs.sp.edit().remove("dock").remove("dock_set").apply()
+            val k = Profiles.dockKey(prefs); prefs.sp.edit().remove(k).remove("${k}_set").apply()
             flash.show("> el dock se rearma al volver al inicio")
         }
 

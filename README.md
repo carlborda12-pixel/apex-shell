@@ -1,4 +1,4 @@
-# Apex Shell v3.2 · launcher orbital para Android
+# Apex Shell v3.3 · launcher orbital para Android
 
 Launcher para Android 10 o superior con estética netrunner/cyberpunk: reloj orbital, íconos circulares teñidos con el tema y un escudo de seguridad propio. Solo cambia la interfaz: no toca el sistema ni necesita root.
 
@@ -24,6 +24,31 @@ La barra flotante de abajo tiene cinco apartados propios:
   - verificador de links
   - registro de accesos
 
+## Protección activa
+
+- **Firewall DNS:** una VPN local que no manda datos a ningún servidor de ApexTech.
+  - Ves a qué dominios se conecta cada app, en vivo o agrupado por app.
+  - Bloquea rastreadores y publicidad, los dominios que elijas y el internet de las apps que marques.
+- **Vigilante de cambios:** revisa cada 15 minutos aunque no abras Apex y avisa si:
+  - una app obtiene accesibilidad, acceso a notificaciones o permisos de administrador
+  - se instala un certificado de usuario (posible espionaje de conexiones)
+  - cambia la SIM (posible robo de línea)
+  - se activa la depuración USB
+  - se instala una app desde fuera de la tienda
+- **Alarma antirrobo:** suena al máximo volumen si mueven o desenchufan el teléfono, aunque esté en silencio, y solo se apaga con tu PIN.
+- **Monitor de mis sistemas:** revisa cada hora si tus sitios están en línea, la latencia y cuánto le queda al certificado. Avisa si se cae alguno o si un certificado está por vencer.
+- **QR seguro:** analiza cualquier QR (links, wifi, teléfonos) antes de abrirlo, contra estafas con QR falsos.
+- **Autenticador 2FA:** códigos de verificación (TOTP) cifrados en la bóveda y protegidos con el PIN.
+- **Analizador de APK:** tocás un `.apk` en Descargas y elegís Apex. Te muestra permisos, firma, riesgo y si la firma no coincide con la app instalada (copia modificada).
+
+## Inicio
+
+- **Widgets de Android** en el inicio.
+- **Modo foco:** pausa las apps que distraen. Sus avisos esperan y abrirlas pide 5 segundos de pausa.
+- **Perfiles personal/trabajo:** cada uno con su dock y sus apps ocultas. Pueden cambiar solos por horario.
+
+Todo se maneja manteniendo apretado el reloj del inicio.
+
 ## Auditar mis sistemas
 
 Tus sistemas muestran un **QR firmado por ApexTech**. Apex lo escanea desde el escudo o con `/auditar` y hace un análisis externo de seguridad, que tarda unos 30 segundos:
@@ -40,7 +65,7 @@ Apex rechaza los QR sin firma válida o vencidos, así que no se puede usar cont
 
 ## Laboratorio
 
-Dentro del escudo hay un **laboratorio** con 13 herramientas para estudiar y auditar, todas defensivas:
+Dentro del escudo hay un **laboratorio** con 19 herramientas para estudiar y auditar, todas defensivas:
 
 - **Análisis:**
   - decodificador (base64, hex, url y jwt)
@@ -50,6 +75,8 @@ Dentro del escudo hay un **laboratorio** con 13 herramientas para estudiar y aud
   - dns y seguridad del mail (spf, dmarc, caa, dnssec)
   - calculadora de subredes
   - puertos de un equipo de tu red (solo ips privadas)
+  - ping, traceroute, whois (rdap) y test de velocidad
+  - detector de dns manipulado
 - **Apps:**
   - explorador de permisos, componentes exportados y firma
   - tráfico por app del día, separando el de segundo plano

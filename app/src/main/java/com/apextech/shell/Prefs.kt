@@ -39,6 +39,9 @@ class Prefs(ctx: Context) {
     var panic by B("panic", false)
     var guest by B("guest", false)
     var lockWallAuto by B("lock_wall_auto", true)
+    var watch by B("watch", true)                 // vigilante de cambios: avisar con notificación
+    var monitorAlerts by B("monitor_alerts", true)
+    var fwTrackers by B("fw_trackers", true)
 
     var guestApps: Set<String>
         get() = HashSet(sp.getStringSet("guest_apps", null) ?: emptySet())
@@ -71,11 +74,12 @@ class Prefs(ctx: Context) {
         get() = sp.getString("icon_pack", "") ?: ""
         set(v) { sp.edit().putString("icon_pack", v).apply() }
 
+    // cada perfil (personal / trabajo) tiene su propio dock
     var dock: List<String>
-        get() = sp.getString("dock", null)?.split('|')?.filter { it.isNotEmpty() } ?: emptyList()
-        set(v) { sp.edit().putString("dock", v.joinToString("|")).putBoolean("dock_set", true).apply() }
+        get() = sp.getString(Profiles.dockKey(this), null)?.split('|')?.filter { it.isNotEmpty() } ?: emptyList()
+        set(v) { val k = Profiles.dockKey(this); sp.edit().putString(k, v.joinToString("|")).putBoolean("${k}_set", true).apply() }
 
-    val dockConfigured: Boolean get() = sp.getBoolean("dock_set", false)
+    val dockConfigured: Boolean get() = sp.getBoolean("${Profiles.dockKey(this)}_set", false)
 
     var hidden: Set<String>
         get() = HashSet(sp.getStringSet("hidden", null) ?: emptySet())
@@ -104,7 +108,8 @@ class Prefs(ctx: Context) {
 
     /** Cambia cuando hay que volver a armar la lista (ocultas, bloqueadas, nombres, dock). */
     fun dataSignature(): String = listOf(
-        sp.getString("dock", ""),
+        sp.getString("profile", ""), sp.getString("dock", ""), sp.getString("dock_trabajo", ""),
+        (sp.getStringSet("prof_hidden_personal", null) ?: emptySet()).sorted(), (sp.getStringSet("prof_hidden_trabajo", null) ?: emptySet()).sorted(),
         (sp.getStringSet("hidden", null) ?: emptySet()).sorted(),
         (sp.getStringSet("locked", null) ?: emptySet()).sorted(),
         sp.getString("renames", "")

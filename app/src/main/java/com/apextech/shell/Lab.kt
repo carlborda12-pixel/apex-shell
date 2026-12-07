@@ -29,6 +29,12 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
         Tool("traffic", R.drawable.ic_bars, "tráfico", "datos por app hoy"),
         Tool("trackers", R.drawable.ic_tag, "rastreadores", "airtag · smarttag · tile"),
         Tool("kev", R.drawable.ic_bug, "vulnerabilidades", "explotadas · cisa kev"),
+        Tool("ping", R.drawable.ic_wifi, "ping", "¿responde? latencia"),
+        Tool("trace", R.drawable.ic_router, "traceroute", "ruta hasta un sitio"),
+        Tool("whois", R.drawable.ic_search, "whois", "quién registró un dominio"),
+        Tool("speed", R.drawable.ic_bolt, "velocidad", "bajada · subida · ping"),
+        Tool("dnschk", R.drawable.ic_dns, "¿dns manipulado?", "redes que te engañan"),
+        Tool("apk", R.drawable.ic_apk, "analizar apk", "antes de instalar"),
         Tool("quiz", R.drawable.ic_quiz, "quiz phishing", "entrená el ojo"),
         Tool("cheats", R.drawable.ic_book, "machetes", "puertos · owasp · nmap")
     )
@@ -103,7 +109,7 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
                 cc.addView(a.text(t.name, 12.5f, lines = 1))
                 cc.addView(a.text(t.sub, 9.5f, T.p.muted, mono = true, lines = 1))
                 tile.addView(cc, lp(0, WRAP, 1f))
-                tile.setOnClickListener { a.fx.tap(it); s.show("lab:" + t.id) }
+                tile.setOnClickListener { a.fx.tap(it); s.show(if (t.id == "apk") "apk" else "lab:" + t.id) }
                 r.addView(tile, lp(0, WRAP, 1f).m(l = if (i == 1) a.dp(8) else 0))
             }
             if (pair.size == 1) r.addView(View(a), lp(0, 1, 1f).m(l = a.dp(8)))
@@ -115,7 +121,9 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
     fun tool(id: String): View = when (id) {
         "dec" -> decoder(); "hash" -> hashes(); "tls" -> tls(); "headers" -> headers(); "dns" -> dns(); "subnet" -> subnet()
         "ports" -> ports(); "perms" -> perms(); "permapp" -> permApp(); "traffic" -> traffic(); "trackers" -> trackers()
-        "kev" -> kev(); "quiz" -> quiz(); "cheats" -> cheats(); else -> hub()
+        "kev" -> kev(); "quiz" -> quiz(); "cheats" -> cheats()
+        "ping", "trace", "whois", "speed", "dnschk" -> s.guard.netTool(id)
+        else -> hub()
     }
 
     // ------------------------------------------------------------------ decodificador

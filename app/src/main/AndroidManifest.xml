@@ -19,6 +19,12 @@
     <!-- especiales: el usuario los activa desde ajustes -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- alarma antirrobo, vigilante y monitor -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- tráfico por app (lab): el usuario activa "acceso al uso" -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -87,6 +93,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- abrir un .apk con apex para analizarlo antes de instalar -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
             <!-- qr de auditoría firmado por apextech: apexshell://audit?d=…&s=… -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -102,6 +116,32 @@
             android:exported="false"
             android:label="@string/settings_name"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- vigilante de cambios + monitor de sistemas: cada 15 minutos -->
+        <service
+            android:name=".ApexJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- alarma antirrobo: servicio en primer plano mientras está armada -->
+        <service
+            android:name=".AlarmService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="alarma antirrobo armada por el usuario" />
+        </service>
+
+        <!-- firewall dns: vpn local, no envía datos a ningún servidor de apextech -->
+        <service
+            android:name=".GuardVpn"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
 
         <!-- el lector de qr de google se descarga apenas se instala apex -->
         <meta-data

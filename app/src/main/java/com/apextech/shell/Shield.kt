@@ -48,6 +48,8 @@ class ShieldPage(a: MainActivity) : Page(a) {
             "audit" -> audit(); "device" -> device(); "spy" -> spy(); "net" -> net(); "vault" -> vault()
             "keys" -> keys(); "links" -> links(); "log" -> log(); "lab" -> lab.hub()
             "sys" -> audit.hub()
+            "qr" -> guard.qrView(); "totp" -> guard.totpView(); "apk" -> guard.apkView(); "watch" -> guard.watchView()
+            "alarm" -> guard.alarmView(); "monitor" -> guard.monitorView(); "fw" -> guard.fwView()
             else -> if (name.startsWith("lab:")) lab.tool(name.removePrefix("lab:")) else if (name.startsWith("sys:")) audit.view(name.removePrefix("sys:")) else hub()
         }
         host.addView(v, flp())
@@ -57,6 +59,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
 
     val lab = Lab(a, this)
     val audit = AuditUi(a, this)
+    val guard = GuardUi(a, this)
 
     fun back(): Boolean {
         show(when { sub == "hub" -> return false; sub == "lab:permapp" -> "lab:perms"; sub.startsWith("lab:") -> "lab"; sub.startsWith("sys:") -> "sys"; else -> "hub" })
@@ -166,7 +169,9 @@ class ShieldPage(a: MainActivity) : Page(a) {
             Triple(R.drawable.ic_lock, "bóveda", "${a.prefs.hidden.size} apps · $notes notas" to 0) to "vault",
             Triple(R.drawable.ic_key, "claves", "generar · filtradas" to 0) to "keys",
             Triple(R.drawable.ic_link, "anti-phishing", (if (!a.prefs.antiPhishing) "apagado" else if (phishToday > 0) "$phishToday detectado${if (phishToday > 1) "s" else ""}" else "activo") to (if (phishToday > 0) 1 else 0)) to "links",
-            Triple(R.drawable.ic_list, "registro", (if (intr > 0) "$intr intruso${if (intr > 1) "s" else ""}" else "${log.size} eventos") to (if (intr > 0) 2 else 0)) to "log"
+            Triple(R.drawable.ic_list, "registro", (if (intr > 0) "$intr intruso${if (intr > 1) "s" else ""}" else "${log.size} eventos") to (if (intr > 0) 2 else 0)) to "log",
+            Triple(R.drawable.ic_scan, "qr seguro", "escaneá antes de abrir" to 0) to "qr",
+            Triple(R.drawable.ic_key, "autenticador 2fa", "${try { Totp.load(a).size } catch (e: Exception) { 0 }} códigos" to 0) to "totp"
         )
         val grid = a.vbox()
         mods.chunked(2).forEach { pair ->
@@ -186,7 +191,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
                 cc.addView(a.text(name, 12.5f, lines = 1))
                 cc.addView(a.text(st.first, 9.5f, if (st.second == 0) T.p.muted else color, mono = true, lines = 1))
                 tile.addView(cc, lp(0, WRAP, 1f))
-                tile.setOnClickListener { a.fx.tap(it); if (key == "vault") openVault() else show(key) }
+                tile.setOnClickListener { a.fx.tap(it); when (key) { "vault" -> openVault(); "totp" -> guard.openTotp(); else -> show(key) } }
                 rr.addView(tile, lp(0, WRAP, 1f).m(l = if (i == 1) a.dp(8) else 0))
             }
             grid.addView(rr, lp().m(b = a.dp(8)))
@@ -212,6 +217,38 @@ class ShieldPage(a: MainActivity) : Page(a) {
         modes.addView(panic, lp(0, WRAP, 1f)); modes.addView(guest, lp(0, WRAP, 1f).m(l = a.dp(8)))
         c.addView(modes, lp())
 
+        c.addView(sectionLabel("protección activa // 常時"))
+        val evs = Watchdog.events(a.prefs).count { System.currentTimeMillis() - it.t < 7 * 86_400_000L }
+        val mon = SiteMonitor.sites(a.prefs); val mst = SiteMonitor.state(a.prefs); val mup = mon.count { mst[it.url]?.up == true }
+        val act = listOf(
+            Triple(R.drawable.ic_power, "firewall", (if (FwStore.running) "activo · ${FwStore.blockedTotal} bloqueos" else "apagado") to (if (FwStore.running) 0 else -1)) to "fw",
+            Triple(R.drawable.ic_eye, "vigilante", (if (evs > 0) "$evs cambios esta semana" else "sin cambios") to (if (evs > 0) 1 else 0)) to "watch",
+            Triple(R.drawable.ic_bell, "alarma antirrobo", (if (AlarmService.triggered) "¡disparada!" else if (AlarmService.armed) "armada" else "desarmada") to (if (AlarmService.triggered) 2 else if (AlarmService.armed) 0 else -1)) to "alarm",
+            Triple(R.drawable.ic_globe, "monitor", (if (mon.isEmpty()) "agregá tus sistemas" else "$mup/${mon.size} en línea") to (if (mon.isNotEmpty() && mup < mon.size) 2 else if (mon.isEmpty()) -1 else 0)) to "monitor"
+        )
+        act.chunked(2).forEach { pair ->
+            val rr = a.hbox()
+            pair.forEachIndexed { i, (m, key) ->
+                val (icon, name, st) = m
+                val color = when (st.second) { 2 -> T.p.danger; 1 -> T.p.accent; -1 -> T.p.muted; else -> T.p.primary }
+                val tile = a.hbox(Gravity.CENTER_VERTICAL).apply {
+                    background = if (st.second <= 0) Bg.card(a, 20) else Bg.card(a, 20, withAlpha(color, 0x88), color, 0x14)
+                    setPadding(a.dp(12), a.dp(11), a.dp(10), a.dp(11))
+                }
+                tile.addView(FrameLayout(a).apply {
+                    background = Bg.circle(a, withAlpha(color, 0x12), withAlpha(color, 0x77))
+                    addView(a.icon(icon, color, 17), flp(a.dp(17), a.dp(17), Gravity.CENTER))
+                }, lp(a.dp(36), a.dp(36)).m(r = a.dp(10)))
+                val cc = a.vbox()
+                cc.addView(a.text(name, 12.5f, lines = 1))
+                cc.addView(a.text(st.first, 9.5f, if (st.second <= 0) T.p.muted else color, mono = true, lines = 1))
+                tile.addView(cc, lp(0, WRAP, 1f))
+                tile.setOnClickListener { a.fx.tap(it); show(key) }
+                rr.addView(tile, lp(0, WRAP, 1f).m(l = if (i == 1) a.dp(8) else 0))
+            }
+            c.addView(rr, lp().m(b = a.dp(8)))
+        }
+
         c.addView(sectionLabel("mis sistemas // 監査"))
         val sysCard = a.hbox(Gravity.CENTER_VERTICAL).apply { background = Bg.card(a, 22, withAlpha(T.p.primary, 0x88), T.p.primary, 0x14); setPadding(a.dp(14), a.dp(12), a.dp(12), a.dp(12)) }
         sysCard.addView(FrameLayout(a).apply {
@@ -235,7 +272,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
         }, lp(a.dp(42), a.dp(42)).m(r = a.dp(12)))
         val lc = a.vbox()
         lc.addView(a.text("laboratorio", 14f))
-        lc.addView(a.text("13 herramientas · tls · dns · cabeceras · permisos · rastreadores · cve", 9.5f, T.p.muted, mono = true, lines = 2), lp().m(t = a.dp(3)))
+        lc.addView(a.text("19 herramientas · tls · dns · whois · ping · permisos · rastreadores · cve", 9.5f, T.p.muted, mono = true, lines = 2), lp().m(t = a.dp(3)))
         labCard.addView(lc, lp(0, WRAP, 1f))
         labCard.addView(a.icon(R.drawable.ic_chevron, T.p.secondary, 14), lp(a.dp(14), a.dp(14)))
         labCard.setOnClickListener { a.fx.tap(it); show("lab") }
@@ -768,7 +805,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
         show(sub)
     }
 
-    override fun onHide() { if (sub == "vault") sub = "hub" }
+    override fun onHide() { if (sub == "vault" || sub == "totp") sub = "hub" }
 }
 
 /** Contenedor que acomoda chips en varias líneas. */

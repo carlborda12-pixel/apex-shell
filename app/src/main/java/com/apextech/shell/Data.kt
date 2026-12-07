@@ -150,7 +150,14 @@ object NotifStore {
 class NotifService : NotificationListenerService() {
     override fun onListenerConnected() { NotifStore.service = this; NotifStore.rebuild(this) }
     override fun onListenerDisconnected() { NotifStore.service = null; NotifStore.clear() }
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = NotifStore.rebuild(this)
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        // modo foco: los avisos de apps en pausa esperan hasta que termine
+        if (sbn != null && !sbn.isOngoing && sbn.packageName != packageName) {
+            val p = Prefs(this)
+            if (Focus.blocks(p, sbn.packageName)) try { snoozeNotification(sbn.key, Focus.snoozeMs(p)); return } catch (e: Exception) { }
+        }
+        NotifStore.rebuild(this)
+    }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = NotifStore.rebuild(this)
     override fun onInterruptionFilterChanged(interruptionFilter: Int) { MAIN.post { NotifStore.listeners.forEach { it() } } }
 }

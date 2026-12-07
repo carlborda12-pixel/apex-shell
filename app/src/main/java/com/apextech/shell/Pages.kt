@@ -72,6 +72,8 @@ class HomePage(a: MainActivity) : Page(a) {
     private val miniSub = a.text("", 10f, T.p.muted, mono = true, lines = 1)
     private val miniPlay = ImageView(a)
     val dock = a.hbox(Gravity.CENTER)
+    val widgetBox = a.vbox(Gravity.CENTER_HORIZONTAL)
+    val modeRow = a.hbox(Gravity.CENTER).apply { visibility = View.GONE }
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dateFmt = SimpleDateFormat("EEE dd · MMM · yyyy", Locale.getDefault())
     private var taps = 0
@@ -86,6 +88,7 @@ class HomePage(a: MainActivity) : Page(a) {
         content.addView(clock, lp(a.dp(a.spec.clockDp), a.dp(a.spec.clockDp)).m(t = a.dp(6)))
         clock.setSizeDp(a.spec.clockDp)
         content.addView(weatherRow, lp(MATCH, WRAP).m(t = a.dp(6)))
+        content.addView(modeRow, lp(MATCH, WRAP).m(t = a.dp(8)))
 
         // registro
         feedCard.background = Bg.card(a)
@@ -116,7 +119,8 @@ class HomePage(a: MainActivity) : Page(a) {
         mini.visibility = View.GONE
         content.addView(mini, lp().m(t = a.dp(12)))
 
-        content.addView(dock, lp().m(t = a.dp(14)))
+        content.addView(widgetBox, lp().m(t = a.dp(14)))
+        content.addView(dock, lp().m(t = a.dp(4)))
 
         clock.setOnClickListener { onClockTap() }
         clock.setOnLongClickListener { a.fx.long(it); onClockLong(); true }
@@ -146,6 +150,10 @@ class HomePage(a: MainActivity) : Page(a) {
             Sheet.Row("ajustes", T.p.primary, R.drawable.ic_gear) { a.openSettings() },
             Sheet.Row("cambiar tema · ${T.p.next().label}", 0, R.drawable.ic_refresh) { a.changePalette(T.p.next()) },
             Sheet.Row("fondo orbital de bloqueo", 0, R.drawable.ic_lock) { a.applyWallpaper() },
+            Sheet.Row("modo foco", T.p.accent, R.drawable.ic_moon) { a.launcher.focusMenu() },
+            Sheet.Row("perfil: ${Profiles.current(a.prefs)}", 0, R.drawable.ic_user) { a.launcher.profileMenu() },
+            Sheet.Row("agregar widget", 0, R.drawable.ic_plus) { a.launcher.addWidget() },
+            Sheet.Row("quitar widget", 0, R.drawable.ic_x) { a.launcher.removeWidgetMenu() },
             Sheet.Row("modo pánico", T.p.danger, R.drawable.ic_ghost) { a.enterPanic() },
             Sheet.Row("elegir launcher predeterminado", 0, R.drawable.ic_home) { a.open(Intent(Settings.ACTION_HOME_SETTINGS)) }
         ))
@@ -457,7 +465,9 @@ object Commands {
     class Cmd(val name: String, val desc: String)
     val list = listOf(
         Cmd("escudo", "panel de seguridad"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
-        Cmd("cve", "vulnerabilidades explotadas"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),
+        Cmd("cve", "vulnerabilidades explotadas"), Cmd("qr", "qr seguro"), Cmd("2fa", "autenticador"), Cmd("firewall", "conexiones y bloqueos"),
+        Cmd("alarma", "alarma antirrobo"), Cmd("monitor", "estado de mis sistemas"), Cmd("vigilante", "cambios sospechosos"), Cmd("foco", "modo foco"),
+        Cmd("perfil", "trabajo / personal"), Cmd("widget", "agregar widget"), Cmd("ping", "ping"), Cmd("whois", "whois"), Cmd("speed", "velocidad"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),
         Cmd("pass", "generar clave · /pass 20"), Cmd("link", "verificar un link"), Cmd("panico", "modo pánico"),
         Cmd("invitado", "modo invitado"), Cmd("tema", "cambia el color"), Cmd("fondo", "fondo orbital de bloqueo"),
         Cmd("eco", "modo eco on/off"), Cmd("ajustes", "ajustes de apex"), Cmd("wifi", "panel de internet"),

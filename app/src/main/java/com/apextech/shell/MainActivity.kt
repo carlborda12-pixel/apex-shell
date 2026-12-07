@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var flashV: Flash
     lateinit var spec: Layout
     private lateinit var icons: IconLoader
+    lateinit var launcher: LauncherUi
+    private var watchAt = 0L
 
     private lateinit var root: FrameLayout
     private lateinit var pagesHost: FrameLayout
@@ -70,7 +72,7 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- receptores
     private val tick = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { home.updateTime(true); home.updateStats() }
+        override fun onReceive(c: Context, i: Intent) { home.updateTime(true); home.updateStats(); launcher.checkAuto(); launcher.updateChips() }
     }
     private val power = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -98,9 +100,12 @@ class MainActivity : Activity() {
         fx = Fx(this, prefs)
         icons = IconLoader(this)
         spec = Layout.of(this)
+        Notify.channels(this)
+        try { ApexJob.schedule(this) } catch (e: Exception) { }
         applyOrientation()
         lightProfileIfNeeded()
         build()
+        launcher = LauncherUi(this)
         registerSystem(packages, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_CHANGED); addAction(Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
@@ -229,6 +234,8 @@ class MainActivity : Activity() {
         home.updateTime(false); home.updateStats(); home.updateFeed(); home.updateMedia()
         if (prefs.weather) Weather.refresh(prefs) { home.updateWeather(it) } else home.updateWeather(null)
         checkWifi()
+        launcher.checkAuto(); launcher.updateChips()
+        if (System.currentTimeMillis() - watchAt > 5 * 60_000L) { watchAt = System.currentTimeMillis(); BG.execute { try { Watchdog.run(applicationContext) } catch (e: Exception) { } } }
         fx.ensure()
         nav.setBadge("notis", NotifStore.total())
         pages[current]?.onShow()
@@ -243,12 +250,18 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (::launcher.isInitialized) { launcher.widgets.start(); launcher.refreshWidgets() }
+    }
+
     override fun onStop() {
         super.onStop()
+        launcher.widgets.stop()
         sheet.dismiss()
         charge.hide()
         if (current == "apps") appsPage.clear()
-        if (shield.sub == "vault") shield.show("hub")
+        if (shield.sub == "vault" || shield.sub == "totp") shield.show("hub")
     }
 
     override fun onDestroy() {
@@ -279,7 +292,18 @@ class MainActivity : Activity() {
             MAIN.post { shield.audit.open(raw) }
             return true
         }
+        // tocaste un .apk: se analiza antes de instalar
+        if (i?.action == Intent.ACTION_VIEW && (i.type == "application/vnd.android.package-archive" || i.data?.path?.endsWith(".apk") == true)) {
+            val u = i.data ?: return false
+            i.data = null
+            if (prefs.guest || prefs.panic) return true
+            MAIN.post { shield.guard.inspectApk(u) }
+            return true
+        }
         when (i?.getStringExtra("apex_action")) {
+            "alarm" -> { go("escudo"); shield.show("alarm"); if (AlarmService.triggered) shield.guard.disarm() }
+            "watch" -> { go("escudo"); shield.show("watch") }
+            "monitor" -> { go("escudo"); shield.show("monitor") }
             "change_pin" -> pin.change()
             "vault" -> { go("escudo"); shield.openVault() }
             "log" -> { go("escudo"); shield.show("log") }
@@ -320,6 +344,7 @@ class MainActivity : Activity() {
         current = ""
         onAppsLoaded(apps)
         showPage(if (prefs.panic && keep !in setOf("inicio", "apps")) "inicio" else keep.ifEmpty { "inicio" }, false)
+        if (::launcher.isInitialized) { launcher.refreshWidgets(); launcher.updateChips() }
         if (resumed) { home.updateTime(false); home.updateStats(); home.updateFeed(); home.updateMedia(); home.updateWeather(Weather.cached(prefs)) }
     }
 
@@ -339,6 +364,9 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_FILE && resultCode == RESULT_OK) data?.data?.let { shield.lab.onFile(it) }
         if (requestCode == REQ_PDF && resultCode == RESULT_OK) data?.data?.let { shield.audit.onPdf(it) }
+        if (requestCode == REQ_APK && resultCode == RESULT_OK) data?.data?.let { shield.guard.inspectApk(it) }
+        if (requestCode == REQ_VPN) { if (resultCode == RESULT_OK) shield.guard.onVpnReady() else flash("sin permiso de vpn no se puede prender el firewall", true) }
+        if (requestCode == REQ_WIDGET_BIND || requestCode == REQ_WIDGET_CONFIG) launcher.onResult(requestCode, resultCode)
     }
 
     // =====================================================================
@@ -387,7 +415,7 @@ class MainActivity : Activity() {
 
     /** Apps visibles según el modo (ocultas y bloqueadas desaparecen en pánico). */
     fun visibleApps(): List<AppEntry> {
-        val hidden = prefs.hidden
+        val hidden = prefs.hidden + Profiles.hidden(prefs)
         return apps.filter { it.key !in hidden && !(prefs.panic && it.locked) }
     }
 
@@ -415,6 +443,7 @@ class MainActivity : Activity() {
     fun appIcon(pkg: String): Bitmap? = apps.firstOrNull { it.pkg == pkg }?.icon
 
     fun launch(app: AppEntry, v: View?, skipLock: Boolean = false) {
+        if (!skipLock && launcher.focusGate(app) { launch(app, v, true) }) return
         if (app.locked && !skipLock) {
             pin.ask(app.display, app.display, onOk = { doLaunch(app, v) }, onCancel = { (v as? AppTile)?.denyFx() })
             return
@@ -571,7 +600,18 @@ class MainActivity : Activity() {
             "hash" -> { go("escudo"); shield.show("lab:hash") }
             "jwt", "b64", "decode" -> { go("escudo"); shield.show("lab:dec") }
             "cve", "kev" -> { go("escudo"); shield.show("lab:kev") }
-            "auditar", "audit", "qr" -> { go("escudo"); shield.audit.scan() }
+            "auditar", "audit" -> { go("escudo"); shield.audit.scan() }
+            "qr" -> shield.guard.scanQr()
+            "2fa", "totp" -> shield.guard.openTotp()
+            "firewall", "fw" -> { go("escudo"); shield.show("fw") }
+            "alarma" -> { go("escudo"); shield.show("alarm") }
+            "monitor" -> { go("escudo"); shield.show("monitor") }
+            "vigilante" -> { go("escudo"); shield.show("watch") }
+            "apk" -> { go("escudo"); shield.show("apk") }
+            "ping", "trace", "whois", "speed", "dnschk" -> { go("escudo"); shield.show("lab:$name") }
+            "foco" -> launcher.focusMenu()
+            "perfil", "trabajo", "personal" -> if (name == "perfil") launcher.profileMenu() else launcher.switchProfile(if (name == "trabajo") Profiles.WORK else Profiles.PERSONAL)
+            "widget" -> launcher.addWidget()
             "tags", "rastreadores" -> { go("escudo"); shield.show("lab:trackers") }
             "red", "net" -> { go("escudo"); shield.show("net") }
             "boveda" -> { go("escudo"); shield.openVault() }
@@ -696,6 +736,11 @@ class MainActivity : Activity() {
         const val REQ_BT = 10
         const val REQ_FILE = 11
         const val REQ_PDF = 12
+        const val REQ_APK = 13
+        const val REQ_VPN = 14
+        const val REQ_WIDGET_BIND = 15
+        const val REQ_WIDGET_CONFIG = 16
+        const val REQ_NOTIF = 17
     }
 }
 
