@@ -34,7 +34,9 @@ jobs:
           KS: ${{ secrets.APEX_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/apex.jks"
+            printf '%s' "$KS" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/apex.jks"
+            # huella del archivo (no es secreta): sirve para saber si el base64 se pegó completo
+            echo "keystore: $(wc -c < "$RUNNER_TEMP/apex.jks") bytes · sha256 $(sha256sum "$RUNNER_TEMP/apex.jks" | cut -c1-16)"
             echo "APEX_KEYSTORE=$RUNNER_TEMP/apex.jks" >> "$GITHUB_ENV"
           fi
 

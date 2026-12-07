@@ -11,7 +11,8 @@ val keyProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-fun keyValue(name: String, env: String): String? = keyProps.getProperty(name) ?: System.getenv(env)
+// trim: al pegar un secreto desde el celular suele colarse un espacio o un salto de línea
+fun keyValue(name: String, env: String): String? = (keyProps.getProperty(name) ?: System.getenv(env))?.trim()?.ifEmpty { null }
 val storePath = keyValue("storeFile", "APEX_KEYSTORE")
 
 android {
