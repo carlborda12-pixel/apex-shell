@@ -87,6 +87,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- qr de auditoría firmado por apextech: apexshell://audit?d=…&s=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="apexshell" android:host="audit" />
+            </intent-filter>
         </activity>
 
         <activity
@@ -95,6 +102,11 @@
             android:exported="false"
             android:label="@string/settings_name"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- el lector de qr de google se descarga apenas se instala apex -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
 
         <service
             android:name=".NotifService"

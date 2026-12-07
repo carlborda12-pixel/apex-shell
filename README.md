@@ -1,4 +1,4 @@
-# Apex Shell v3.1 · launcher orbital para Android
+# Apex Shell v3.2 · launcher orbital para Android
 
 Launcher para Android 10 o superior con estética netrunner/cyberpunk: reloj orbital, íconos circulares teñidos con el tema y un escudo de seguridad propio. Solo cambia la interfaz: no toca el sistema ni necesita root.
 
@@ -23,6 +23,20 @@ La barra flotante de abajo tiene cinco apartados propios:
   - generador de claves y control de filtraciones
   - verificador de links
   - registro de accesos
+
+## Auditar mis sistemas
+
+Tus sistemas muestran un **QR firmado por ApexTech**. Apex lo escanea desde el escudo o con `/auditar` y hace un análisis externo de seguridad, que tarda unos 30 segundos:
+
+- certificado, cabeceras y DNS
+- archivos que no deberían ser públicos (`.env`, `.git`, backups). Se comparan contra una línea base para no dar falsas alarmas en sitios React o Vercel
+- CORS y claves secretas en el código que baja el navegador
+- **Supabase:** cuenta las filas de las tablas visibles sin login (sin descargarlas), y revisa los buckets que se pueden listar y si el registro de cuentas está abierto
+- versiones con vulnerabilidades explotadas (CISA KEV)
+
+Da una nota de la A a la F, cómo corregir cada hallazgo, un historial cifrado por sistema y un informe en PDF para el cliente.
+
+Apex rechaza los QR sin firma válida o vencidos, así que no se puede usar contra sitios ajenos. Para generarlos, mirá [`tools/apex-audit-qr`](tools/apex-audit-qr/LEEME.md).
 
 ## Laboratorio
 
@@ -66,7 +80,7 @@ Hay cuatro paletas: **netrunner**, **orbital**, **arasaka** y **night city**. Al
 
 ## Rendimiento
 
-- Sin blur, sin librerías y sin AndroidX: el APK pesa muy poco.
+- Sin blur y con una sola librería (el lector de QR de Google, que usa la cámara del sistema): el APK pesa muy poco.
 - Las animaciones usan solo transparencia, escala y desplazamiento, que resuelve la GPU.
 - El anillo del reloj gira como una capa ya dibujada.
 - Todo se actualiza solo mientras está en pantalla.

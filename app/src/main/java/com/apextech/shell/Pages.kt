@@ -456,7 +456,7 @@ class AppsPage(a: MainActivity) : Page(a) {
 object Commands {
     class Cmd(val name: String, val desc: String)
     val list = listOf(
-        Cmd("escudo", "panel de seguridad"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
+        Cmd("escudo", "panel de seguridad"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
         Cmd("cve", "vulnerabilidades explotadas"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),
         Cmd("pass", "generar clave · /pass 20"), Cmd("link", "verificar un link"), Cmd("panico", "modo pánico"),
         Cmd("invitado", "modo invitado"), Cmd("tema", "cambia el color"), Cmd("fondo", "fondo orbital de bloqueo"),

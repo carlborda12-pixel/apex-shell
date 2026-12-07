@@ -47,7 +47,8 @@ class ShieldPage(a: MainActivity) : Page(a) {
         val v = when (name) {
             "audit" -> audit(); "device" -> device(); "spy" -> spy(); "net" -> net(); "vault" -> vault()
             "keys" -> keys(); "links" -> links(); "log" -> log(); "lab" -> lab.hub()
-            else -> if (name.startsWith("lab:")) lab.tool(name.removePrefix("lab:")) else hub()
+            "sys" -> audit.hub()
+            else -> if (name.startsWith("lab:")) lab.tool(name.removePrefix("lab:")) else if (name.startsWith("sys:")) audit.view(name.removePrefix("sys:")) else hub()
         }
         host.addView(v, flp())
         val c = ((v as? android.widget.ScrollView)?.getChildAt(0) as? LinearLayout) ?: return
@@ -55,9 +56,10 @@ class ShieldPage(a: MainActivity) : Page(a) {
     }
 
     val lab = Lab(a, this)
+    val audit = AuditUi(a, this)
 
     fun back(): Boolean {
-        show(when { sub == "hub" -> return false; sub == "lab:permapp" -> "lab:perms"; sub.startsWith("lab:") -> "lab"; else -> "hub" })
+        show(when { sub == "hub" -> return false; sub == "lab:permapp" -> "lab:perms"; sub.startsWith("lab:") -> "lab"; sub.startsWith("sys:") -> "sys"; else -> "hub" })
         return true
     }
 
@@ -209,6 +211,21 @@ class ShieldPage(a: MainActivity) : Page(a) {
         }
         modes.addView(panic, lp(0, WRAP, 1f)); modes.addView(guest, lp(0, WRAP, 1f).m(l = a.dp(8)))
         c.addView(modes, lp())
+
+        c.addView(sectionLabel("mis sistemas // 監査"))
+        val sysCard = a.hbox(Gravity.CENTER_VERTICAL).apply { background = Bg.card(a, 22, withAlpha(T.p.primary, 0x88), T.p.primary, 0x14); setPadding(a.dp(14), a.dp(12), a.dp(12), a.dp(12)) }
+        sysCard.addView(FrameLayout(a).apply {
+            background = Bg.circle(a, withAlpha(T.p.primary, 0x14), withAlpha(T.p.primary, 0x88))
+            addView(a.icon(R.drawable.ic_scan, T.p.primary, 19), flp(a.dp(19), a.dp(19), Gravity.CENTER))
+        }, lp(a.dp(42), a.dp(42)).m(r = a.dp(12)))
+        val sc2 = a.vbox()
+        sc2.addView(a.text("auditar mis sistemas", 14f))
+        val last = SysAudit.history(a).firstOrNull()
+        sc2.addView(a.text(last?.let { "último: ${it.name} · nota ${it.grade}" } ?: "escaneá el qr firmado de tu sistema", 9.5f, T.p.muted, mono = true, lines = 1), lp().m(t = a.dp(3)))
+        sysCard.addView(sc2, lp(0, WRAP, 1f))
+        sysCard.addView(a.act("qr", 1) { audit.scan() })
+        sysCard.setOnClickListener { a.fx.tap(it); show("sys") }
+        c.addView(sysCard, lp())
 
         c.addView(sectionLabel("laboratorio // 研究室"))
         val labCard = a.hbox(Gravity.CENTER_VERTICAL).apply { background = Bg.card(a, 22, withAlpha(T.p.secondary, 0x77), T.p.secondary, 0x12); setPadding(a.dp(14), a.dp(12), a.dp(12), a.dp(12)) }

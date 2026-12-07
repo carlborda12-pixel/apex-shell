@@ -271,6 +271,14 @@ class MainActivity : Activity() {
 
     /** Acciones pedidas desde la pantalla de ajustes. */
     private fun handleAction(i: Intent?): Boolean {
+        // enlace apexshell://audit desde la cámara, un qr o un link
+        if (i?.data?.scheme == "apexshell") {
+            val raw = i.dataString ?: return false
+            i.data = null
+            if (prefs.guest || prefs.panic) { flash("no disponible en este modo", true); return true }
+            MAIN.post { shield.audit.open(raw) }
+            return true
+        }
         when (i?.getStringExtra("apex_action")) {
             "change_pin" -> pin.change()
             "vault" -> { go("escudo"); shield.openVault() }
@@ -330,6 +338,7 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_FILE && resultCode == RESULT_OK) data?.data?.let { shield.lab.onFile(it) }
+        if (requestCode == REQ_PDF && resultCode == RESULT_OK) data?.data?.let { shield.audit.onPdf(it) }
     }
 
     // =====================================================================
@@ -562,6 +571,7 @@ class MainActivity : Activity() {
             "hash" -> { go("escudo"); shield.show("lab:hash") }
             "jwt", "b64", "decode" -> { go("escudo"); shield.show("lab:dec") }
             "cve", "kev" -> { go("escudo"); shield.show("lab:kev") }
+            "auditar", "audit", "qr" -> { go("escudo"); shield.audit.scan() }
             "tags", "rastreadores" -> { go("escudo"); shield.show("lab:trackers") }
             "red", "net" -> { go("escudo"); shield.show("net") }
             "boveda" -> { go("escudo"); shield.openVault() }
@@ -685,6 +695,7 @@ class MainActivity : Activity() {
         const val REQ_LOC = 9
         const val REQ_BT = 10
         const val REQ_FILE = 11
+        const val REQ_PDF = 12
     }
 }
 
