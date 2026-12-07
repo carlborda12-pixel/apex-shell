@@ -320,9 +320,16 @@ class MainActivity : Activity() {
         val ok = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
             REQ_CAM -> { if (ok) prefs.intruderPhoto = true; if (current == "escudo") shield.show("log") }
-            REQ_LOC -> if (current == "escudo") shield.show("net")
+            REQ_LOC, REQ_BT -> if (current == "escudo") shield.show(shield.sub)
             REQ_CONTACTS -> flash(if (ok) "> contactos: acceso concedido" else "> contactos: denegado", !ok)
         }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_FILE && resultCode == RESULT_OK) data?.data?.let { shield.lab.onFile(it) }
     }
 
     // =====================================================================
@@ -549,6 +556,13 @@ class MainActivity : Activity() {
     fun runCommand(name: String, arg: String) {
         when (name) {
             "escudo" -> go("escudo")
+            "lab" -> { go("escudo"); shield.show("lab") }
+            "tls", "cert" -> { go("escudo"); shield.show("lab:tls") }
+            "dns" -> { go("escudo"); shield.show("lab:dns") }
+            "hash" -> { go("escudo"); shield.show("lab:hash") }
+            "jwt", "b64", "decode" -> { go("escudo"); shield.show("lab:dec") }
+            "cve", "kev" -> { go("escudo"); shield.show("lab:kev") }
+            "tags", "rastreadores" -> { go("escudo"); shield.show("lab:trackers") }
             "red", "net" -> { go("escudo"); shield.show("net") }
             "boveda" -> { go("escudo"); shield.openVault() }
             "pass", "clave" -> {
@@ -669,6 +683,8 @@ class MainActivity : Activity() {
         const val REQ_CONTACTS = 7
         const val REQ_CAM = 8
         const val REQ_LOC = 9
+        const val REQ_BT = 10
+        const val REQ_FILE = 11
     }
 }
 

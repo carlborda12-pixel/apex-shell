@@ -1,4 +1,4 @@
-# Apex Shell v3 · launcher orbital para Android
+# Apex Shell v3.1 · launcher orbital para Android
 
 Launcher para Android 10 o superior con estética netrunner/cyberpunk: reloj orbital, íconos circulares teñidos con el tema y un escudo de seguridad propio. Solo cambia la interfaz: no toca el sistema ni necesita root.
 
@@ -23,6 +23,30 @@ La barra flotante de abajo tiene cinco apartados propios:
   - generador de claves y control de filtraciones
   - verificador de links
   - registro de accesos
+
+## Laboratorio
+
+Dentro del escudo hay un **laboratorio** con 13 herramientas para estudiar y auditar, todas defensivas:
+
+- **Análisis:**
+  - decodificador (base64, hex, url y jwt)
+  - hashes de texto y archivos
+  - certificados tls
+  - cabeceras http con nota de la A a la F
+  - dns y seguridad del mail (spf, dmarc, caa, dnssec)
+  - calculadora de subredes
+  - puertos de un equipo de tu red (solo ips privadas)
+- **Apps:**
+  - explorador de permisos, componentes exportados y firma
+  - tráfico por app del día, separando el de segundo plano
+- **Entorno:**
+  - detector de rastreadores bluetooth (airtag, smarttag, tile, chipolo y tags de google)
+  - vulnerabilidades explotadas del catálogo cisa kev, cruzadas con tus apps
+- **Práctica:**
+  - quiz de phishing con casos argentinos
+  - machetes que se pueden guardar en la bóveda
+
+También se abren con comandos: `/lab`, `/tls`, `/dns`, `/cve`.
 
 ## Seguridad
 
@@ -97,7 +121,9 @@ Sin configuración, el release se firma con la clave de debug: sirve para instal
 | Ubicación | Leer el nombre y la seguridad del wifi (Android lo exige) | Al tocar el botón en Red |
 | WRITE_SETTINGS | Brillo y rotación desde Control | Lo activás en ajustes |
 | Contactos | Buscar contactos | Con `/contactos` |
-| Internet | Clima y consulta de claves filtradas | Al instalar |
+| Internet | Clima, claves filtradas y herramientas del lab | Al instalar |
+| Acceso al uso | Tráfico por app (lab) | Lo activás en ajustes |
+| Dispositivos cercanos | Detector de rastreadores (lab) | Al usar la función |
 
 Para publicarla en la Play Store, Google va a pedir justificar QUERY_ALL_PACKAGES, REQUEST_DELETE_PACKAGES y el acceso a notificaciones. Para uso propio o por APK no hace falta.
 

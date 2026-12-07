@@ -283,6 +283,13 @@ object SysStats {
     private const val GB = 1073741824.0
     class Bat(val level: Int, val temp: Float, val volt: Float, val charging: Boolean)
 
+    fun fmtBytes(b: Long): String = when {
+        b >= 1L shl 30 -> "%.1f gb".format(b / GB)
+        b >= 1L shl 20 -> "%.1f mb".format(b / 1048576.0)
+        b >= 1024 -> "${b / 1024} kb"
+        else -> "$b b"
+    }
+
     /** [usado GB, total GB, fracción] */
     fun ram(ctx: Context): DoubleArray {
         val am = ctx.getSystemService(ActivityManager::class.java)

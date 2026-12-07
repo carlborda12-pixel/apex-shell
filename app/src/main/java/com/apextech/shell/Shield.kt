@@ -46,14 +46,20 @@ class ShieldPage(a: MainActivity) : Page(a) {
         host.removeAllViews()
         val v = when (name) {
             "audit" -> audit(); "device" -> device(); "spy" -> spy(); "net" -> net(); "vault" -> vault()
-            "keys" -> keys(); "links" -> links(); "log" -> log(); else -> hub()
+            "keys" -> keys(); "links" -> links(); "log" -> log(); "lab" -> lab.hub()
+            else -> if (name.startsWith("lab:")) lab.tool(name.removePrefix("lab:")) else hub()
         }
         host.addView(v, flp())
         val c = ((v as? android.widget.ScrollView)?.getChildAt(0) as? LinearLayout) ?: return
         for (i in 1 until c.childCount) c.getChildAt(i).popIn(i - 1, 30)
     }
 
-    fun back(): Boolean = if (sub != "hub") { show("hub"); true } else false
+    val lab = Lab(a, this)
+
+    fun back(): Boolean {
+        show(when { sub == "hub" -> return false; sub == "lab:permapp" -> "lab:perms"; sub.startsWith("lab:") -> "lab"; else -> "hub" })
+        return true
+    }
 
     fun openLink(url: String) {
         pendingLink = url
@@ -85,7 +91,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
     }
 
     // ------------------------------------------------------------------ piezas
-    private fun page(tag: String, kana: String, title: String?): LinearLayout {
+    internal fun page(tag: String, kana: String, title: String?, parent: String = "hub"): LinearLayout {
         val c = a.vbox()
         c.addView(header("apex // escudo · $kana", tag), lp())
         if (title != null) {
@@ -93,26 +99,26 @@ class ShieldPage(a: MainActivity) : Page(a) {
             b.addView(a.icon(R.drawable.ic_back, T.p.muted, 20), lp(a.dp(20), a.dp(20)).m(r = a.dp(8)))
             b.addView(a.text(title, 20f, bold = true))
             b.setPadding(0, a.dp(8), 0, a.dp(8))
-            b.setOnClickListener { a.fx.tap(it); show("hub") }
+            b.setOnClickListener { a.fx.tap(it); show(parent) }
             c.addView(b, lp())
         }
         return c
     }
 
-    private fun sectionLabel(t: String, color: Int = T.p.muted) = a.label(t, color).apply { setPadding(a.dp(4), a.dp(16), 0, a.dp(8)) }
+    internal fun sectionLabel(t: String, color: Int = T.p.muted) = a.label(t, color).apply { setPadding(a.dp(4), a.dp(16), 0, a.dp(8)) }
 
-    private fun card(radius: Int = 22, warn: Int = 0): LinearLayout = a.vbox().apply {
+    internal fun card(radius: Int = 22, warn: Int = 0): LinearLayout = a.vbox().apply {
         background = if (warn != 0) Bg.card(a, radius, withAlpha(warn, 0x99), warn, 0x1C) else Bg.card(a, radius)
         setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12))
     }
 
-    private fun ring(p: Float, color: Int, text: String, sub: String, size: Int, stroke: Float = 8f, ticks: Int = 0): RingView = RingView(a).apply {
+    internal fun ring(p: Float, color: Int, text: String, sub: String, size: Int, stroke: Float = 8f, ticks: Int = 0): RingView = RingView(a).apply {
         this.color = color; this.text = text; this.sub = sub; strokeDp = stroke; this.ticks = ticks
         layoutParams = lp(a.dp(size), a.dp(size))
         post { animateTo(p) }
     }
 
-    private fun row(icon: Int, title: String, detail: String, color: Int, action: View? = null, onClick: (() -> Unit)? = null): LinearLayout {
+    internal fun row(icon: Int, title: String, detail: String, color: Int, action: View? = null, onClick: (() -> Unit)? = null): LinearLayout {
         val r = a.hbox(Gravity.CENTER_VERTICAL)
         r.background = if (color == T.p.primary) Bg.card(a, 18) else Bg.card(a, 18, withAlpha(color, 0x80), color, 0x14)
         r.setPadding(a.dp(12), a.dp(10), a.dp(10), a.dp(10))
@@ -203,6 +209,20 @@ class ShieldPage(a: MainActivity) : Page(a) {
         }
         modes.addView(panic, lp(0, WRAP, 1f)); modes.addView(guest, lp(0, WRAP, 1f).m(l = a.dp(8)))
         c.addView(modes, lp())
+
+        c.addView(sectionLabel("laboratorio // 研究室"))
+        val labCard = a.hbox(Gravity.CENTER_VERTICAL).apply { background = Bg.card(a, 22, withAlpha(T.p.secondary, 0x77), T.p.secondary, 0x12); setPadding(a.dp(14), a.dp(12), a.dp(12), a.dp(12)) }
+        labCard.addView(FrameLayout(a).apply {
+            background = Bg.circle(a, withAlpha(T.p.secondary, 0x14), withAlpha(T.p.secondary, 0x88))
+            addView(a.icon(R.drawable.ic_flask, T.p.secondary, 19), flp(a.dp(19), a.dp(19), Gravity.CENTER))
+        }, lp(a.dp(42), a.dp(42)).m(r = a.dp(12)))
+        val lc = a.vbox()
+        lc.addView(a.text("laboratorio", 14f))
+        lc.addView(a.text("13 herramientas · tls · dns · cabeceras · permisos · rastreadores · cve", 9.5f, T.p.muted, mono = true, lines = 2), lp().m(t = a.dp(3)))
+        labCard.addView(lc, lp(0, WRAP, 1f))
+        labCard.addView(a.icon(R.drawable.ic_chevron, T.p.secondary, 14), lp(a.dp(14), a.dp(14)))
+        labCard.setOnClickListener { a.fx.tap(it); show("lab") }
+        c.addView(labCard, lp())
         return scroll(c)
     }
 
@@ -720,7 +740,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
         return scroll(c)
     }
 
-    private fun loading(): View = a.vbox(Gravity.CENTER_HORIZONTAL).apply {
+    internal fun loading(): View = a.vbox(Gravity.CENTER_HORIZONTAL).apply {
         addView(RingView(a).apply { color = T.p.primary; strokeDp = 4f; layoutParams = lp(a.dp(70), a.dp(70)); post { animateTo(0.9f, 2500) } })
         addView(a.text("analizando…", 11f, T.p.muted, mono = true), lp(WRAP, WRAP).m(t = a.dp(10)))
         setPadding(0, a.dp(40), 0, 0)
