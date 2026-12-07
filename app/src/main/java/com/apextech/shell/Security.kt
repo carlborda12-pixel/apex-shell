@@ -546,41 +546,239 @@ object NetScan {
         return Info(wifi, ssid, sec, wifi && (sec == "abierta" || sec == "wep"), rssi, freq, ip, prefix, gw, dns, lp?.privateDnsServerName, vpn)
     }
 
-    private val PORTS = intArrayOf(80, 443, 22, 53, 554, 8008, 8009, 445, 3389, 5555, 1883, 8080, 9100, 62078)
+    // ------------------------------------------------------------------ redes wifi cercanas
 
-    /** Escanea la red local (máx. /24). Cada dispositivo encontrado se informa al momento. */
-    fun scan(info: Info, found: (Dev) -> Unit, done: (List<Dev>) -> Unit) {
+    class Near(val ssid: String, val bssid: String, val security: String, val level: Int, val freqMhz: Int,
+               val wps: Boolean, val connected: Boolean, val risk: Int, val note: String) {
+        /** 0 a 4 rayitas de señal. */
+        val bars: Int get() = when { level >= -55 -> 4; level >= -67 -> 3; level >= -75 -> 2; level >= -85 -> 1; else -> 0 }
+        val band: String get() = when { freqMhz >= 5925 -> "6 ghz"; freqMhz >= 4900 -> "5 ghz"; else -> "2.4 ghz" }
+    }
+
+    /** Qué falta para poder ver las redes cercanas (Android exige ubicación). */
+    fun nearbyBlocker(ctx: Context): String? {
+        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return "permiso"
+        val lm = ctx.getSystemService(android.location.LocationManager::class.java)
+        if (lm != null && !lm.isLocationEnabled) return "ubicacion"
+        val wm = ctx.applicationContext.getSystemService(WifiManager::class.java)
+        if (wm != null && !wm.isWifiEnabled) return "wifi"
+        return null
+    }
+
+    private fun secOf(c: String): String = when {
+        c.contains("WEP") -> "wep"
+        c.contains("SAE") && c.contains("PSK") -> "wpa2/wpa3"
+        c.contains("SAE") -> "wpa3"
+        c.contains("OWE") -> "owe"
+        c.contains("EAP") -> "enterprise"
+        c.contains("RSN") && c.contains("PSK") -> "wpa2"
+        c.contains("WPA") && c.contains("PSK") -> "wpa"
+        else -> "abierta"
+    }
+
+    /**
+     * Pide un escaneo de redes y devuelve la lista analizada. Android limita los escaneos
+     * (4 cada 2 minutos), así que si no deja, se usan los últimos resultados.
+     */
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    fun nearby(ctx: Context, done: (List<Near>) -> Unit) {
+        val app = ctx.applicationContext
+        val wm = app.getSystemService(WifiManager::class.java) ?: run { MAIN.post { done(emptyList()) }; return }
+        var finished = false
+        lateinit var rx: android.content.BroadcastReceiver
+        val finish = {
+            if (!finished) {
+                finished = true
+                try { app.unregisterReceiver(rx) } catch (e: Exception) { }
+                BG.execute {
+                    val list = try { analyze(wm, wm.scanResults ?: emptyList()) } catch (e: Exception) { emptyList() }
+                    MAIN.post { done(list) }
+                }
+            }
+        }
+        rx = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { finish() }
+        }
+        val f = android.content.IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+        if (Ui.isTiramisu) app.registerReceiver(rx, f, Context.RECEIVER_EXPORTED) else app.registerReceiver(rx, f)
+        val started = try { wm.startScan() } catch (e: Exception) { false }
+        MAIN.postDelayed({ finish() }, if (started) 8000L else 300L)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun analyze(wm: WifiManager, raw: List<android.net.wifi.ScanResult>): List<Near> {
+        val cur = try { wm.connectionInfo } catch (e: Exception) { null }
+        val curBssid = cur?.bssid
+        val curSsid = cur?.ssid?.trim('"')
+        // misma red con distintas seguridades = posible red gemela (evil twin)
+        val secsBySsid = HashMap<String, MutableSet<String>>()
+        for (r in raw) { val n = r.SSID ?: ""; if (n.isNotEmpty()) secsBySsid.getOrPut(n) { HashSet() } += secOf(r.capabilities ?: "") }
+        val best = LinkedHashMap<String, android.net.wifi.ScanResult>()
+        for (r in raw.sortedByDescending { it.level }) {
+            val key = (r.SSID ?: "").ifEmpty { "~" + r.BSSID }
+            val prev = best[key]
+            if (prev == null || (r.BSSID == curBssid)) best[key] = r
+        }
+        return best.values.map { r ->
+            val ssid = r.SSID ?: ""
+            val caps = r.capabilities ?: ""
+            val sec = secOf(caps)
+            val wps = caps.contains("WPS")
+            val connected = r.BSSID == curBssid || (ssid.isNotEmpty() && ssid == curSsid)
+            val secs = secsBySsid[ssid] ?: emptySet()
+            val twin = ssid.isNotEmpty() && secs.size > 1 && ("abierta" in secs || "wep" in secs)
+            val notes = ArrayList<String>()
+            var risk = 0
+            when (sec) {
+                "abierta" -> { risk = 2; notes += "sin contraseña: cualquiera ve lo que navegás" }
+                "wep" -> { risk = 2; notes += "wep se rompe en minutos" }
+                "wpa" -> { risk = 1; notes += "wpa viejo (tkip)" }
+            }
+            if (twin) { risk = 2; notes.add(0, "posible red gemela falsa: mismo nombre con otra seguridad") }
+            if (wps && risk < 1) { risk = 1; notes += "wps activo: se puede forzar el pin" } else if (wps) notes += "wps activo"
+            if (ssid.isEmpty()) notes += "red oculta"
+            Near(ssid.ifEmpty { "(oculta)" }, r.BSSID ?: "", sec, r.level, r.frequency, wps, connected, risk, notes.joinToString(" · "))
+        }.sortedWith(compareByDescending<Near> { it.connected }.thenByDescending { it.risk }.thenByDescending { it.level })
+    }
+
+    // ------------------------------------------------------------------ equipos en mi red
+
+    private val PORTS = intArrayOf(80, 443, 22, 53, 554, 8008, 8009, 445, 139, 3389, 5555, 1883, 8080, 8443, 9100, 62078, 7000, 49152, 5000, 23)
+
+    /**
+     * Escanea la red local (máx. /24). Combina tres métodos porque muchos celulares no
+     * responden al ping: puertos tcp, anuncios upnp/ssdp (tv, router, consolas) y mdns
+     * (iphone, chromecast, impresoras). Cada dispositivo encontrado se informa al momento.
+     */
+    fun scan(info: Info, found: (Dev) -> Unit, done: (List<Dev>) -> Unit, ctx: Context? = null) {
         val ip = info.ip ?: run { MAIN.post { done(emptyList()) }; return }
         val base = ip.substringBeforeLast('.')
         val pool = Executors.newFixedThreadPool(48)
-        val out = java.util.Collections.synchronizedList(ArrayList<Dev>())
+        val out = java.util.concurrent.ConcurrentHashMap<String, Dev>()
+        val hints = java.util.concurrent.ConcurrentHashMap<String, String>()   // ip -> nombre por ssdp/mdns
+        fun report(host: String, name: String?, open: List<Int>) {
+            val d = classify(host, name ?: hints[host], open, host == info.gateway)
+            val prev = out[host]
+            if (prev != null && prev.name != null && prev.name != "desconocido" && d.name == "desconocido") return
+            out[host] = d
+            MAIN.post { found(d) }
+        }
+        // 1) anuncios upnp/ssdp
+        BG.execute {
+            try {
+                java.net.DatagramSocket().use { sock ->
+                    sock.soTimeout = 600
+                    val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n".toByteArray()
+                    val grp = InetAddress.getByName("239.255.255.250")
+                    repeat(2) { sock.send(java.net.DatagramPacket(msg, msg.size, grp, 1900)) }
+                    val buf = ByteArray(2048)
+                    val until = System.currentTimeMillis() + 3500
+                    while (System.currentTimeMillis() < until) {
+                        val pk = java.net.DatagramPacket(buf, buf.size)
+                        try { sock.receive(pk) } catch (e: java.net.SocketTimeoutException) { continue }
+                        val host = pk.address.hostAddress ?: continue
+                        if (host == ip || !host.startsWith("$base.")) continue
+                        val txt = String(pk.data, 0, pk.length)
+                        val server = Regex("(?im)^server:\\s*(.+)$").find(txt)?.groupValues?.get(1)?.trim()
+                        val nm = ssdpName(server)
+                        if (nm != null) hints.putIfAbsent(host, nm)
+                        if (!out.containsKey(host)) report(host, nm, emptyList())
+                    }
+                }
+            } catch (e: Exception) { }
+        }
+        // 2) mdns / bonjour
+        if (ctx != null) mdns(ctx.applicationContext, base) { host, nm ->
+            hints[host] = nm
+            if (out[host]?.name.let { it == null || it == "desconocido" }) report(host, nm, out[host]?.ports ?: emptyList())
+        }
+        // 3) barrido de puertos
         for (i in 1..254) {
             val host = "$base.$i"
             if (host == ip) continue
             pool.execute {
                 try {
                     val addr = InetAddress.getByName(host)
-                    var alive = addr.isReachable(350)
+                    var alive = addr.isReachable(400)
                     val open = ArrayList<Int>()
                     for (p in PORTS) {
-                        if (!alive && p !in intArrayOf(80, 443, 53, 8008, 62078)) continue
-                        if (tcp(host, p, if (alive) 250 else 180)) { open += p; alive = true }
+                        if (!alive && p !in intArrayOf(80, 443, 53, 8008, 62078, 7000, 445, 5000)) continue
+                        if (tcp(host, p, if (alive) 250 else 200)) { open += p; alive = true }
                     }
-                    if (!alive) return@execute
+                    if (!alive && !out.containsKey(host)) return@execute
                     val name = try { addr.canonicalHostName.takeIf { it != host } } catch (e: Exception) { null }
-                    val d = classify(host, name, open, host == info.gateway)
-                    out += d
-                    MAIN.post { found(d) }
+                    report(host, name, open)
                 } catch (e: Exception) { }
             }
         }
         pool.shutdown()
         BG.execute {
-            pool.awaitTermination(25, TimeUnit.SECONDS)
+            pool.awaitTermination(30, TimeUnit.SECONDS)
             pool.shutdownNow()
-            val list = out.sortedBy { it.ip.substringAfterLast('.').toIntOrNull() ?: 0 }
+            Thread.sleep(300)
+            val list = out.values.sortedBy { it.ip.substringAfterLast('.').toIntOrNull() ?: 0 }
             MAIN.post { done(list) }
         }
+    }
+
+    private fun ssdpName(server: String?): String? {
+        val s = server?.lowercase() ?: return null
+        return when {
+            "samsung" in s || "tizen" in s -> "tv samsung"
+            "webos" in s || "lg" in s -> "tv lg"
+            "roku" in s -> "roku"
+            "android" in s && "tv" in s -> "android tv"
+            "playstation" in s -> "playstation"
+            "xbox" in s -> "xbox"
+            "sonos" in s -> "parlante sonos"
+            "windows" in s -> "computadora windows"
+            "linux" in s && ("igd" in s || "upnp" in s) -> "router"
+            else -> null
+        }
+    }
+
+    /** Busca servicios mdns comunes durante unos segundos y devuelve ip + nombre. */
+    private fun mdns(ctx: Context, base: String, found: (String, String) -> Unit) {
+        val nsd = ctx.getSystemService(android.net.nsd.NsdManager::class.java) ?: return
+        val types = listOf("_googlecast._tcp" to "chromecast", "_airplay._tcp" to "apple tv / mac", "_companion-link._tcp" to "iphone / ipad",
+            "_ipp._tcp" to "impresora", "_printer._tcp" to "impresora", "_raop._tcp" to "parlante airplay", "_spotify-connect._tcp" to "parlante",
+            "_hap._tcp" to "domótica", "_smb._tcp" to "computadora", "_workstation._tcp" to "computadora", "_adb-tls-connect._tcp" to "android (depuración)")
+        val queue = java.util.ArrayDeque<Pair<android.net.nsd.NsdServiceInfo, String>>()
+        var resolving = false
+        val listeners = ArrayList<android.net.nsd.NsdManager.DiscoveryListener>()
+        fun next() {
+            if (resolving) return
+            val (svc, kind) = synchronized(queue) { queue.pollFirst() } ?: return
+            resolving = true
+            try {
+                @Suppress("DEPRECATION")
+                nsd.resolveService(svc, object : android.net.nsd.NsdManager.ResolveListener {
+                    override fun onResolveFailed(s: android.net.nsd.NsdServiceInfo?, e: Int) { MAIN.post { resolving = false; next() } }
+                    override fun onServiceResolved(s: android.net.nsd.NsdServiceInfo) {
+                        @Suppress("DEPRECATION")
+                        val h = s.host?.hostAddress
+                        if (h != null && h.startsWith("$base.")) {
+                            val nm = s.serviceName?.take(28)?.lowercase()?.let { if (kind == "computadora" || it.length < 3) kind else "$it · $kind" } ?: kind
+                            found(h, nm)
+                        }
+                        MAIN.post { resolving = false; next() }
+                    }
+                })
+            } catch (e: Exception) { resolving = false }
+        }
+        for ((t, kind) in types) {
+            val l = object : android.net.nsd.NsdManager.DiscoveryListener {
+                override fun onStartDiscoveryFailed(p0: String?, p1: Int) {}
+                override fun onStopDiscoveryFailed(p0: String?, p1: Int) {}
+                override fun onDiscoveryStarted(p0: String?) {}
+                override fun onDiscoveryStopped(p0: String?) {}
+                override fun onServiceLost(p0: android.net.nsd.NsdServiceInfo?) {}
+                override fun onServiceFound(s: android.net.nsd.NsdServiceInfo) { synchronized(queue) { queue += s to kind }; MAIN.post { next() } }
+            }
+            try { nsd.discoverServices(t, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, l); listeners += l } catch (e: Exception) { }
+        }
+        MAIN.postDelayed({ for (l in listeners) try { nsd.stopServiceDiscovery(l) } catch (e: Exception) { } }, 9000)
     }
 
     private fun tcp(host: String, port: Int, timeout: Int): Boolean = try {
@@ -588,9 +786,9 @@ object NetScan {
     } catch (e: Exception) { false }
 
     private fun classify(ip: String, name: String?, ports: List<Int>, gateway: Boolean): Dev {
-        val n = name?.substringBefore('.')?.lowercase()
+        val n = name?.let { if (it.contains(' ')) it else it.substringBefore('.') }?.lowercase()
         return when {
-            gateway -> Dev(ip, n ?: "router", ports, "router", R.drawable.ic_router, 23 in ports || 5555 in ports, "gateway")
+            gateway -> Dev(ip, n ?: "router", ports, "router", R.drawable.ic_router, 23 in ports || 5555 in ports, if (23 in ports) "telnet abierto en el router" else "gateway")
             554 in ports -> Dev(ip, n ?: "desconocido", ports, "cámara", R.drawable.ic_cctv, true, "posible cámara ip")
             5555 in ports -> Dev(ip, n ?: "desconocido", ports, "android", R.drawable.ic_device, true, "depuración adb abierta en red")
             8008 in ports || 8009 in ports -> Dev(ip, n ?: "tv / chromecast", ports, "tv", R.drawable.ic_tvx, false, "transmisión")
@@ -598,8 +796,14 @@ object NetScan {
             9100 in ports -> Dev(ip, n ?: "impresora", ports, "impresora", R.drawable.ic_tab, false, "impresora")
             62078 in ports -> Dev(ip, n ?: "iphone / ipad", ports, "apple", R.drawable.ic_device, false, "")
             1883 in ports -> Dev(ip, n ?: "dispositivo iot", ports, "iot", R.drawable.ic_chip, true, "mqtt sin cifrar")
+            n != null && ("tv" in n || "chromecast" in n || "roku" in n) -> Dev(ip, n, ports, "tv", R.drawable.ic_tvx, false, "")
+            n != null && ("impresora" in n) -> Dev(ip, n, ports, "impresora", R.drawable.ic_tab, false, "")
+            n != null && ("computadora" in n || "mac" in n) -> Dev(ip, n, ports, "pc", R.drawable.ic_lap, false, "")
+            n != null && ("depuración" in n) -> Dev(ip, n, ports, "android", R.drawable.ic_device, true, "depuración inalámbrica activa")
+            n != null && ("domótica" in n || "parlante" in n || "playstation" in n || "xbox" in n) -> Dev(ip, n, ports, "iot", R.drawable.ic_chip, false, "")
             n != null -> Dev(ip, n, ports, "equipo", R.drawable.ic_device, false, "")
-            else -> Dev(ip, "desconocido", ports, "?", R.drawable.ic_device, ports.isEmpty(), "sin identificar")
+            ports.isEmpty() -> Dev(ip, "celular u otro equipo", ports, "?", R.drawable.ic_device, false, "no expone servicios (normal en celulares)")
+            else -> Dev(ip, "desconocido", ports, "?", R.drawable.ic_device, false, "sin identificar")
         }
     }
 }

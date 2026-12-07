@@ -325,8 +325,89 @@ class ShieldPage(a: MainActivity) : Page(a) {
     }
 
     // ------------------------------------------------------------------ red
+    private var netTab = "cerca"
+    private var near: List<NetScan.Near>? = null
+    private var nearScanning = false
+
     private fun net(): View {
         val c = page("NET.SCAN", "ネット", "escáner de red")
+        val tabs = a.hbox(Gravity.CENTER)
+        for ((k, l) in listOf("cerca" to "redes cercanas", "mia" to "equipos en mi red")) {
+            tabs.addView(a.chip(l, netTab == k) { a.fx.tap(it); netTab = k; show("net") }, lp(WRAP, WRAP).m(l = a.dp(4), r = a.dp(4)))
+        }
+        c.addView(tabs, lp().m(t = a.dp(2), b = a.dp(10)))
+        if (netTab == "cerca") nearby(c) else myNet(c)
+        return scroll(c)
+    }
+
+    private fun bars(n: Int, color: Int): View = a.text(spans("▂▄▆█".take(n) to color, "▂▄▆█".drop(n) to T.p.line), 12f, mono = true)
+
+    private fun nearby(c: LinearLayout) {
+        when (NetScan.nearbyBlocker(a)) {
+            "permiso" -> {
+                c.addView(blocker("Android solo muestra las redes cercanas si la app tiene permiso de ubicación. Apex no guarda ni envía tu ubicación.", "dar permiso") {
+                    a.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), MainActivity.REQ_LOC)
+                }, lp()); return
+            }
+            "ubicacion" -> {
+                c.addView(blocker("Prendé la ubicación del teléfono: Android la exige para escanear redes wifi.", "abrir ubicación") {
+                    a.open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                }, lp()); return
+            }
+            "wifi" -> {
+                c.addView(blocker("El wifi está apagado. Prendelo para ver las redes de alrededor.", "abrir wifi") {
+                    a.open(Intent(Settings.Panel.ACTION_WIFI))
+                }, lp()); return
+            }
+        }
+        val radar = RadarView(a)
+        val rf = FrameLayout(a)
+        rf.addView(radar, flp(a.dp(260), a.dp(260), Gravity.CENTER))
+        c.addView(rf, lp(MATCH, a.dp(270)))
+        val status = a.text("", 10f, T.p.primary, mono = true, center = true)
+        c.addView(status, lp())
+        val list = a.vbox()
+        fun paint(all: List<NetScan.Near>) {
+            list.removeAllViews(); radar.clearBlips()
+            val bad = all.count { it.risk >= 2 }
+            status.text = if (all.isEmpty()) "no se encontraron redes · probá de nuevo en unos segundos" else "${all.size} redes · ${if (bad == 0) "ninguna peligrosa" else "$bad riesgosas"}"
+            status.setTextColor(if (bad > 0) T.p.accent else T.p.primary)
+            for (n in all) {
+                radar.addBlip(n.bssid.ifEmpty { n.ssid }, if (n.connected) R.drawable.ic_check else R.drawable.ic_wifi, n.risk >= 2)
+                val col = when { n.risk >= 2 -> T.p.danger; n.risk == 1 -> T.p.accent; else -> T.p.primary }
+                val detail = listOf(n.security, n.band, "${n.level} dbm").joinToString(" · ") + if (n.note.isNotEmpty()) "\n" + n.note else ""
+                val right = a.vbox(Gravity.END)
+                right.addView(bars(n.bars, col))
+                if (n.connected) right.addView(a.tag("CONECTADO", T.p.primary), lp(WRAP, WRAP).m(t = a.dp(4)))
+                else if (n.risk >= 2) right.addView(a.tag("EVITAR", T.p.danger), lp(WRAP, WRAP).m(t = a.dp(4)))
+                list.addView(row(if (n.risk >= 2) R.drawable.ic_warn else R.drawable.ic_wifi, n.ssid, detail, col, right), lp().m(b = a.dp(6)))
+            }
+        }
+        val btn = a.act("escanear redes", 1)
+        fun run() {
+            if (nearScanning) return
+            nearScanning = true; radar.scanning(true); btn.text = "escaneando…"; status.text = "buscando redes cercanas…"
+            NetScan.nearby(a) { all ->
+                nearScanning = false; near = all
+                if (sub == "net" && netTab == "cerca") { radar.scanning(false); btn.text = "escanear de nuevo"; paint(all) }
+            }
+        }
+        btn.setOnClickListener { a.fx.tap(it); run() }
+        c.addView(btn, lp(WRAP, WRAP).m(t = a.dp(10)).also { it.gravity = Gravity.CENTER_HORIZONTAL })
+        c.addView(list, lp().m(t = a.dp(12)))
+        c.addView(a.text("android permite 4 escaneos cada 2 minutos · si repetís muy seguido muestra el último resultado", 9f, T.p.muted, mono = true, center = true), lp().m(t = a.dp(8)))
+        val cached = near
+        if (cached != null) radar.post { paint(cached) } else radar.post { run() }
+    }
+
+    private fun blocker(msg: String, btn: String, onClick: () -> Unit): View = card(22).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        addView(a.icon(R.drawable.ic_pin, T.p.accent, 28), lp(a.dp(28), a.dp(28)).m(t = a.dp(6)))
+        addView(a.text(msg, 12.5f, center = true).apply { setLineSpacing(a.dp(3).toFloat(), 1f) }, lp().m(t = a.dp(12)))
+        addView(a.act(btn, 1) { onClick() }, lp(WRAP, WRAP).m(t = a.dp(14), b = a.dp(6)))
+    }
+
+    private fun myNet(c: LinearLayout) {
         val i = NetScan.info(a).also { netInfo = it }
         val k = card()
         val h = a.hbox(Gravity.CENTER_VERTICAL)
@@ -345,34 +426,40 @@ class ShieldPage(a: MainActivity) : Page(a) {
         k.addView(g, lp().m(t = a.dp(10)))
         if (i.wifi && i.ssid == null && a.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
             k.addView(a.act("mostrar nombre y seguridad de la red", 2) { a.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), MainActivity.REQ_LOC) }, lp(WRAP, WRAP).m(t = a.dp(10)))
-        c.addView(k, lp().m(t = a.dp(6)))
+        c.addView(k, lp())
 
         val radar = RadarView(a)
         val rf = FrameLayout(a)
-        rf.addView(radar, flp(a.dp(290), a.dp(290), Gravity.CENTER))
-        c.addView(rf, lp(MATCH, a.dp(300)).m(t = a.dp(10)))
-        val status = a.text(if (devs.isEmpty()) "tocá escanear para ver quién está en tu red" else "${devs.size} dispositivos · ${devs.count { it.warn }} para revisar", 10f, T.p.primary, mono = true, center = true)
+        rf.addView(radar, flp(a.dp(260), a.dp(260), Gravity.CENTER))
+        c.addView(rf, lp(MATCH, a.dp(270)).m(t = a.dp(10)))
+        val status = a.text(if (devs.isEmpty()) "tocá escanear para ver quién está conectado a tu wifi" else "${devs.size} dispositivos · ${devs.count { it.warn }} para revisar", 10f, T.p.primary, mono = true, center = true)
         c.addView(status, lp())
         val list = a.vbox()
+        val shown = HashMap<String, View>()
         fun addDev(d: NetScan.Dev) {
             radar.addBlip(d.ip, d.icon, d.warn)
-            list.addView(row(d.icon, d.name ?: "desconocido", "${d.ip}${if (d.ports.isNotEmpty()) " · " + d.ports.joinToString(" · ") else ""}${if (d.note.isNotEmpty()) " · " + d.note else ""}",
-                if (d.warn) T.p.accent else T.p.primary, if (d.warn) a.tag("REVISAR", T.p.accent) else null), lp().m(b = a.dp(6)))
+            val v = row(d.icon, d.name ?: "desconocido", "${d.ip}${if (d.ports.isNotEmpty()) " · " + d.ports.joinToString(" · ") else ""}${if (d.note.isNotEmpty()) " · " + d.note else ""}",
+                if (d.warn) T.p.accent else T.p.primary, if (d.warn) a.tag("REVISAR", T.p.accent) else null)
+            val old = shown[d.ip]
+            if (old != null) { val idx = list.indexOfChild(old); list.removeView(old); list.addView(v, idx, lp().m(b = a.dp(6))) }
+            else list.addView(v, lp().m(b = a.dp(6)))
+            shown[d.ip] = v
+            status.text = "${shown.size} dispositivos encontrados…"
         }
-        val btn = a.act(if (netScanning) "escaneando…" else "escanear red", 1)
+        val btn = a.act(if (netScanning) "escaneando…" else "escanear mi red", 1)
         btn.setOnClickListener {
             if (netScanning || !i.wifi) { if (!i.wifi) a.flash("conectate a un wifi para escanear", true); return@setOnClickListener }
-            netScanning = true; devs.clear(); list.removeAllViews(); radar.clearBlips(); radar.scanning(true)
-            btn.text = "escaneando…"; status.text = "escaneando ${i.ip?.substringBeforeLast('.')}.0/24 …"
-            NetScan.scan(i, found = { d -> if (sub == "net") addDev(d) }, done = { all ->
+            netScanning = true; devs.clear(); list.removeAllViews(); shown.clear(); radar.clearBlips(); radar.scanning(true)
+            btn.text = "escaneando…"; status.text = "escaneando ${i.ip?.substringBeforeLast('.')}.0/24 · tarda unos 30 s"
+            NetScan.scan(i, found = { d -> if (sub == "net" && netTab == "mia") addDev(d) }, done = { all ->
                 netScanning = false; devs = ArrayList(all)
-                if (sub == "net") { radar.scanning(false); btn.text = "escanear de nuevo"; status.text = "${all.size} dispositivos · ${all.count { it.warn }} para revisar" }
-            })
+                if (sub == "net" && netTab == "mia") { radar.scanning(false); btn.text = "escanear de nuevo"; status.text = "${all.size} dispositivos · ${all.count { it.warn }} para revisar" }
+            }, ctx = a)
         }
         c.addView(btn, lp(WRAP, WRAP).m(t = a.dp(10)).also { it.gravity = Gravity.CENTER_HORIZONTAL })
         c.addView(list, lp().m(t = a.dp(12)))
+        c.addView(a.text("algunos celulares no responden a ningún método y pueden no aparecer", 9f, T.p.muted, mono = true, center = true), lp().m(t = a.dp(8)))
         if (devs.isNotEmpty()) radar.post { devs.forEach { addDev(it) } }
-        return scroll(c)
     }
 
     // ------------------------------------------------------------------ bóveda
