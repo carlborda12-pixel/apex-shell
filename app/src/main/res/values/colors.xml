@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="matrix">#00FF41</color>
+    <color name="matrix_faint">#0B2E16</color>
+    <color name="icon_bg">#000000</color>
+</resources>

@@ -1,0 +1,65 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// Firma propia para Play Store: si existe keystore.properties (o variables de entorno en CI) se usa;
+// si no, el release se firma con la clave debug para poder instalarlo directo.
+val keyProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun keyValue(name: String, env: String): String? = keyProps.getProperty(name) ?: System.getenv(env)
+val storePath = keyValue("storeFile", "APEX_KEYSTORE")
+
+android {
+    namespace = "com.apextech.shell"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.apextech.shell"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 3
+        versionName = "2.1"
+    }
+
+    signingConfigs {
+        if (storePath != null && file(storePath).exists()) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = keyValue("storePassword", "APEX_KEYSTORE_PASSWORD")
+                keyAlias = keyValue("keyAlias", "APEX_KEY_ALIAS")
+                keyPassword = keyValue("keyPassword", "APEX_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 + recorte de recursos: APK chico y arranque rápido
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+// Sin dependencias: ni AndroidX ni Material. Solo el framework de Android.
+dependencies { }

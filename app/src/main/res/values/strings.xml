@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Apex Shell</string>
+    <string name="settings_name">Apex Shell · ajustes</string>
+    <string name="prompt">root@apex:~$ </string>
+    <string name="block">█</string>
+    <string name="hint">↑ deslizá para apps · mantené para ajustes</string>
+    <string name="notif_service">Avisos de Apex Shell</string>
+</resources>
