@@ -1,0 +1,13 @@
+body.launcher { display: block; background: var(--bg); overflow: hidden; }
+#box { height: 100vh; display: flex; flex-direction: column; border: 1px solid var(--line2); border-radius: 18px; overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.bar .pr { color: var(--primary); font-family: var(--mono); font-size: 22px; }
+.bar input { flex: 1; background: none; border: none; outline: none; font-family: var(--mono); font-size: 18px; color: var(--text); }
+#res { flex: 1; overflow-y: auto; padding: 8px; }
+.it { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; cursor: pointer; }
+.it .k { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line2); display: grid; place-items: center; color: var(--primary); font-family: var(--mono); font-size: 12px; flex: none; }
+.it .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.it .d { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.it.on { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.it.on .n { color: var(--primary); }
+.foot { display: flex; justify-content: space-between; padding: 8px 18px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }

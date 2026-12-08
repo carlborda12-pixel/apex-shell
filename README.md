@@ -130,6 +130,18 @@ Hay cuatro paletas: **netrunner**, **orbital**, **arasaka** y **night city**. Al
 - **Modo eco** apaga los giros y efectos. Se activa solo con el ahorro de batería, o siempre en teléfonos con menos de 3 GB de RAM.
 - En tablets el contenido se centra y limita el ancho, el dock tiene 6 lugares y la pantalla gira.
 
+## Apex Deck (PC con Windows 10/11)
+
+La versión de escritorio está en `desktop/` (Tauri 2: Rust + HTML/JS, ~10 MB, sin Electron).
+
+- **Escudo del PC**: Defender, firewall, actualizaciones, UAC, BitLocker, escritorio remoto, SMB1, puertos abiertos, programas que arrancan solos y tareas programadas (con firma digital), certificados raíz agregados.
+- **Conexiones y mapa**: qué programa habla con qué país, en vivo; un clic le corta internet a un programa (regla del firewall de Windows).
+- **Laboratorio**: las mismas 16 herramientas que en el celular, más análisis de ejecutables.
+- **Mis sistemas**: auditoría con el código firmado (pegado o desde una imagen del QR), informe en PDF y monitor horario con avisos.
+- **Lanzador**: Alt+Espacio desde cualquier lado: apps, comandos con `/`, búsqueda web con `?` y calculadora.
+
+Se compila solo en GitHub Actions (`.github/workflows/deck.yml`) y se publica como `ApexDeck-…-setup.exe` en Releases.
+
 ## Cómo compilarlo
 
 ### Opción A — Android Studio

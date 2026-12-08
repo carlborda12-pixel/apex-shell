@@ -10,3 +10,15 @@
 | Lector de QR | Google Play Services Code Scanner | Términos de Google APIs |
 
 La ubicación por país se calcula dentro del teléfono: Apex no envía IPs a ningún servicio.
+
+## Apex Deck (Windows, carpeta `desktop/`)
+
+Usa los mismos datos de países y fuentes que la app de Android (`desktop/src/data/geo.bin`, `desktop/src/js/world.js`, `desktop/src/fonts`), con las mismas licencias de la tabla de arriba, y además:
+
+| Qué | Origen | Licencia |
+|---|---|---|
+| Lector de QR desde imágenes (`desktop/src/vendor/jsQR.js`) | [jsQR](https://github.com/cozmo/jsQR) | Apache 2.0 (ver `jsQR.LICENSE.txt`) |
+| Marco de la app de escritorio | [Tauri](https://tauri.app) y sus plugins | MIT / Apache 2.0 |
+| Vulnerabilidades explotadas | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) (se descarga al usarla) | dominio público (gobierno de EE. UU.) |
+
+Los países también se calculan en la PC: Apex Deck no envía IPs a ningún servicio.

@@ -1,0 +1,11 @@
+/* informe en pdf: fondo blanco, sin barra lateral ni botones */
+@page { margin: 16mm; }
+html, body { background: #fff !important; color: #111 !important; display: block; overflow: visible; height: auto; }
+#nav, .act, #flash, #sheet, .ticker { display: none !important; }
+#main { overflow: visible; }
+.page { max-width: none; padding: 0; animation: none; }
+.card { background: #fff !important; border: 1px solid #ccc !important; break-inside: avoid; }
+.s, .kana, .label { color: #555 !important; }
+.t, h1, div { color: #111; }
+.grid2 { grid-template-columns: 1fr 1fr; }
+svg text { fill: #111; }
