@@ -7,3 +7,8 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+
+# apex deck
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

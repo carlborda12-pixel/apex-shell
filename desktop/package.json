@@ -1,0 +1,13 @@
+{
+  "name": "apex-deck",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Apex Deck: escudo, conexiones, lab y auditoría para Windows (ApexTech)",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

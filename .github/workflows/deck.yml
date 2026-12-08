@@ -1,0 +1,61 @@
+name: Apex Deck (Windows)
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/deck.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      # Acciones fijadas a un commit exacto, igual que el workflow del apk.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: deck-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.toml', 'desktop/src-tauri/Cargo.lock') }}
+          restore-keys: deck-${{ runner.os }}-
+
+      - name: Dependencias
+        run: npm ci
+
+      - name: Compilar instalador
+        run: npx tauri build
+
+      - name: Publicar en Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VER=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          SRC=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+          OUT="ApexDeck-$VER-setup.exe"
+          cp "$SRC" "$OUT"
+          SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
+          echo "$SHA  $OUT" > "$OUT.sha256"
+          printf '%s\n\n%s\n%s\n\n%s\n' \
+            "Instalador de Apex Deck para Windows 10/11 (no necesita permisos de administrador)." \
+            "SHA-256 del instalador:" "\`$SHA\`" \
+            "Windows puede mostrar «Windows protegió tu PC» porque el instalador no tiene firma de código: tocá «Más información» → «Ejecutar de todas formas»." > notes.md
+          gh release create "deck-v$VER-build${{ github.run_number }}" "$OUT" "$OUT.sha256" \
+            --title "Apex Deck v$VER para Windows (build ${{ github.run_number }})" \
+            --notes-file notes.md --latest=false
