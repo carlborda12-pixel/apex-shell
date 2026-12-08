@@ -49,7 +49,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
             "keys" -> keys(); "links" -> links(); "log" -> log(); "lab" -> lab.hub()
             "sys" -> audit.hub()
             "qr" -> guard.qrView(); "totp" -> guard.totpView(); "apk" -> guard.apkView(); "watch" -> guard.watchView()
-            "alarm" -> guard.alarmView(); "monitor" -> guard.monitorView(); "fw" -> guard.fwView()
+            "alarm" -> guard.alarmView(); "monitor" -> guard.monitorView(); "fw" -> guard.fwView(); "map" -> guard.mapView()
             else -> if (name.startsWith("lab:")) lab.tool(name.removePrefix("lab:")) else if (name.startsWith("sys:")) audit.view(name.removePrefix("sys:")) else hub()
         }
         host.addView(v, flp())
@@ -224,7 +224,9 @@ class ShieldPage(a: MainActivity) : Page(a) {
             Triple(R.drawable.ic_power, "firewall", (if (FwStore.running) "activo · ${FwStore.blockedTotal} bloqueos" else "apagado") to (if (FwStore.running) 0 else -1)) to "fw",
             Triple(R.drawable.ic_eye, "vigilante", (if (evs > 0) "$evs cambios esta semana" else "sin cambios") to (if (evs > 0) 1 else 0)) to "watch",
             Triple(R.drawable.ic_bell, "alarma antirrobo", (if (AlarmService.triggered) "¡disparada!" else if (AlarmService.armed) "armada" else "desarmada") to (if (AlarmService.triggered) 2 else if (AlarmService.armed) 0 else -1)) to "alarm",
-            Triple(R.drawable.ic_globe, "monitor", (if (mon.isEmpty()) "agregá tus sistemas" else "$mup/${mon.size} en línea") to (if (mon.isNotEmpty() && mup < mon.size) 2 else if (mon.isEmpty()) -1 else 0)) to "monitor"
+            Triple(R.drawable.ic_globe, "monitor", (if (mon.isEmpty()) "agregá tus sistemas" else "$mup/${mon.size} en línea") to (if (mon.isNotEmpty() && mup < mon.size) 2 else if (mon.isEmpty()) -1 else 0)) to "monitor",
+            Triple(R.drawable.ic_pin, "mapa de conexiones", (if (FwStore.running) "${FwStore.countries.size} países" else "con el firewall") to (if (FwStore.running) 0 else -1)) to "map",
+            Triple(R.drawable.ic_power, "firewall · reglas", "rastreadores y apps" to -1) to "fw"
         )
         act.chunked(2).forEach { pair ->
             val rr = a.hbox()

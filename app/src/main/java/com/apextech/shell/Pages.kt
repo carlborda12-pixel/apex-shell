@@ -78,6 +78,7 @@ class HomePage(a: MainActivity) : Page(a) {
     private val miniPlay = ImageView(a)
     val dock = a.hbox(Gravity.CENTER)
     val widgetBox = a.vbox(Gravity.CENTER_HORIZONTAL)
+    val ticker = TickerView(a)
     val modeRow = a.hbox(Gravity.CENTER).apply { visibility = View.GONE }
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dateFmt = SimpleDateFormat("EEE dd · MMM · yyyy", Locale.getDefault())
@@ -140,6 +141,8 @@ class HomePage(a: MainActivity) : Page(a) {
         mini.visibility = View.GONE
         content.addView(mini, lp().m(t = a.dp(12)))
 
+        if (a.prefs.sp.getBoolean("ticker", true)) content.addView(ticker, lp().m(t = a.dp(12)))
+        ticker.setOnClickListener { a.go("escudo") }
         content.addView(widgetBox, lp().m(t = a.dp(14)))
         content.addView(dock, lp().m(t = a.dp(4)))
 
@@ -179,7 +182,14 @@ class HomePage(a: MainActivity) : Page(a) {
     }
 
     /** Recalcula las estrellas (al mostrar el inicio, cada minuto y con avisos nuevos). */
+    fun updateTicker() {
+        if (a.prefs.panic || a.prefs.guest) { ticker.visibility = View.GONE; return }
+        ticker.visibility = View.VISIBLE
+        TickerFeed.build(a) { ticker.set(it) }
+    }
+
     fun updateConstellation() {
+        updateTicker()
         if (!starStyle) return
         if (a.prefs.panic || a.prefs.guest) { constellation.setNodes(emptyList()); return }
         constellation.setNodes(ConstellationData.build(a))
@@ -188,6 +198,9 @@ class HomePage(a: MainActivity) : Page(a) {
     private fun onClockLong() {
         if (a.prefs.panic) { a.exitPanic(); return }
         a.sheet.menu("apex//shell", listOf(
+            Sheet.Row((if (a.prefs.sp.getBoolean("ticker", true)) "[x]" else "[ ]") + " ticker de novedades", 0, R.drawable.ic_list) {
+                a.prefs.sp.edit().putBoolean("ticker", !a.prefs.sp.getBoolean("ticker", true)).apply(); a.rebuildUi()
+            },
             Sheet.Row("estilo de inicio: ${if (starStyle) "orbital" else "constelación"}", T.p.secondary, R.drawable.ic_refresh) {
                 a.prefs.sp.edit().putString("home_style", if (starStyle) "orbital" else "constelacion").apply(); a.rebuildUi()
             },
@@ -321,9 +334,10 @@ class HomePage(a: MainActivity) : Page(a) {
     override fun onShow() {
         if (a.prefs.spin && !a.eco()) clock.ticks.startSpin()
         constellation.animate = a.prefs.spin && !a.eco()
+        ticker.animate = !a.eco()
         updateConstellation(); intro()
     }
-    override fun onHide() { clock.ticks.stopSpin(); constellation.animate = false }
+    override fun onHide() { clock.ticks.stopSpin(); constellation.animate = false; ticker.animate = false }
 }
 
 // ============================================================================
@@ -521,7 +535,7 @@ object Commands {
         Cmd("escudo", "panel de seguridad"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
         Cmd("cve", "vulnerabilidades explotadas"), Cmd("qr", "qr seguro"), Cmd("2fa", "autenticador"), Cmd("firewall", "conexiones y bloqueos"),
         Cmd("alarma", "alarma antirrobo"), Cmd("monitor", "estado de mis sistemas"), Cmd("vigilante", "cambios sospechosos"), Cmd("foco", "modo foco"),
-        Cmd("perfil", "trabajo / personal"), Cmd("widget", "agregar widget"), Cmd("ping", "ping"), Cmd("whois", "whois"), Cmd("speed", "velocidad"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),
+        Cmd("perfil", "trabajo / personal"), Cmd("mapa", "mapa de conexiones"), Cmd("widget", "agregar widget"), Cmd("ping", "ping"), Cmd("whois", "whois"), Cmd("speed", "velocidad"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),
         Cmd("pass", "generar clave · /pass 20"), Cmd("link", "verificar un link"), Cmd("panico", "modo pánico"),
         Cmd("invitado", "modo invitado"), Cmd("tema", "cambia el color"), Cmd("fondo", "fondo orbital de bloqueo"),
         Cmd("eco", "modo eco on/off"), Cmd("ajustes", "ajustes de apex"), Cmd("wifi", "panel de internet"),

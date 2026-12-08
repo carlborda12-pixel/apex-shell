@@ -186,6 +186,7 @@ class SettingsActivity : Activity() {
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
         list.addView(text("apex shell v$ver · apextech · posadas", 11f, T.p.muted, mono = true, center = true), lp().m(t = dp(28)))
         list.addView(text("jetbrains mono + sora · ofl 1.1", 10f, withAlpha(T.p.muted, 0x99), mono = true, center = true), lp().m(t = dp(4)))
+        list.addView(text("países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth", 10f, withAlpha(T.p.muted, 0x99), mono = true, center = true), lp().m(t = dp(2)))
         scroll.post { scroll.scrollTo(0, y) }
     }
 

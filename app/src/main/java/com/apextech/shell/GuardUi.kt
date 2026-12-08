@@ -418,6 +418,7 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
         }, lp().m(t = a.dp(8)))
         val tabs = a.btnRow()
         for ((k, l) in listOf("vivo" to "en vivo", "apps" to "por app", "reglas" to "reglas")) tabs.addView(a.chip(l, fwTab == k) { fwTab = k; s.show("fw") }, lp(WRAP, WRAP).m(l = a.dp(3), r = a.dp(3)))
+        if (on) tabs.addView(a.chip("mapa ◎", false, T.p.secondary) { s.show("map") }, lp(WRAP, WRAP).m(l = a.dp(3), r = a.dp(3)))
         c.addView(tabs, lp().m(t = a.dp(12), b = a.dp(10)))
         val list = a.vbox()
         c.addView(list, lp())
@@ -474,6 +475,75 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
             else Sheet.Row("bloquear este dominio", T.p.danger, R.drawable.ic_x) { FwStore.setBlockedDomains(a.prefs, bd + d); GuardVpn.reload(a); s.show("fw") },
             Sheet.Row("whois del dominio", 0, R.drawable.ic_search) { whoisQuery = d; s.show("lab:whois") },
             Sheet.Row("copiar", 0, R.drawable.ic_copy) { a.copy(d) }))
+    }
+
+    // =================================================================== mapa de conexiones
+    private var mapApp: String? = null
+    private var mapSel: String? = null
+
+    fun mapView(): View {
+        val c = s.page("GEO.MAP", "地図", "mapa de conexiones")
+        if (!FwStore.running) {
+            c.addView(bigSwitch(false, "prendé el firewall", "el mapa se arma con las conexiones que pasan por el firewall") { startFirewall() })
+            return s.scroll(c)
+        }
+        val all = FwStore.countries.values.toList()
+        val stats = all.map { cs -> synchronized(cs) { Triple(cs.code, if (mapApp == null) cs.hits else cs.apps[mapApp] ?: 0, cs.trackers) } }.filter { it.second > 0 }.sortedByDescending { it.second }
+        val total = stats.sumOf { it.second }.coerceAtLeast(1)
+        val abroad = stats.filter { it.first != "AR" }.sumOf { it.second }
+        c.addView(a.text("${stats.size} países · $total conexiones · ${abroad * 100 / total}% fuera de argentina", 10.5f, T.p.muted, mono = true, center = true), lp())
+        val chips = a.btnRow()
+        chips.addView(a.chip("todas", mapApp == null) { mapApp = null; mapSel = null; s.show("map") })
+        val topApps = all.flatMap { cs -> synchronized(cs) { cs.apps.entries.map { it.key to it.value } } }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+            .entries.sortedByDescending { it.value }.take(6)
+        for ((app, _) in topApps) chips.addView(a.chip(app, mapApp == app) { mapApp = app; mapSel = null; s.show("map") })
+        c.addView(chips, lp().m(t = a.dp(10)))
+        val map = ConnMapView(a)
+        map.animate = a.prefs.spin && !a.eco()
+        map.dests = stats.map { ConnMapView.Dest(it.first, it.second, it.third) }
+        map.selected = mapSel
+        c.addView(map, lp().m(t = a.dp(10)))
+        val detail = a.vbox()
+        c.addView(detail, lp().m(t = a.dp(8)))
+        fun showDetail(code: String) {
+            mapSel = code; map.selected = code; detail.removeAllViews()
+            val cs = FwStore.countries[code] ?: return
+            synchronized(cs) {
+                detail.addView(s.card(20, if (cs.trackers * 2 > cs.hits) T.p.danger else 0).apply {
+                    addView(a.text("${WorldData.flag(code)}  ${WorldData.name(code)}", 16f))
+                    addView(a.text("${cs.hits} conexiones · ${cs.trackers} a rastreadores", 10f, T.p.muted, mono = true), lp().m(t = a.dp(4)))
+                    addView(a.label("apps"), lp().m(t = a.dp(10)))
+                    for ((app, n) in cs.apps.entries.sortedByDescending { it.value }.take(8)) addView(kv(app, "$n"))
+                    addView(a.label("dominios"), lp().m(t = a.dp(10)))
+                    for (d in cs.domains.take(15)) addView(a.text(d, 11f, if (FwStore.isTracker(d)) T.p.danger else T.p.text, mono = true).apply { setPadding(0, a.dp(3), 0, a.dp(3)); setOnClickListener { domainMenu(d) } })
+                }, lp())
+            }
+        }
+        map.onSelect = { showDetail(it) }
+        mapSel?.let { showDetail(it) }
+        c.addView(s.sectionLabel("países"))
+        for ((code, n, tr) in stats.take(30)) {
+            val row = a.hbox(Gravity.CENTER_VERTICAL).apply { setPadding(a.dp(4), a.dp(7), a.dp(4), a.dp(7)) }
+            row.addView(a.text(WorldData.flag(code), 16f), lp(a.dp(28), WRAP))
+            val col = a.vbox()
+            col.addView(a.text(WorldData.name(code), 12.5f, if (tr * 2 > n) T.p.danger else T.p.text, lines = 1))
+            val ratio = (n.toFloat() / stats.first().second).coerceIn(0.03f, 1f)
+            col.addView(a.hbox().apply {
+                background = Bg.pill(a, T.p.line)
+                addView(View(a).apply { background = Bg.pill(a, if (code == "AR") T.p.primary else if (tr * 2 > n) T.p.danger else T.p.secondary) }, lp(0, MATCH, ratio))
+                addView(View(a), lp(0, MATCH, 1f - ratio + 0.0001f))
+            }, lp(MATCH, a.dp(3)).m(t = a.dp(5)))
+            row.addView(col, lp(0, WRAP, 1f))
+            row.addView(a.text("${n * 100 / total}%", 11f, T.p.muted, mono = true), lp(a.dp(44), WRAP).m(l = a.dp(10)))
+            row.setOnClickListener { a.fx.tap(it); showDetail(code); (c.parent as? android.widget.ScrollView)?.smoothScrollTo(0, 0) }
+            c.addView(row, lp())
+        }
+        c.addView(a.text("el país sale de la ip del servidor: con cdns (cloudflare, akamai) suele marcar el servidor más cercano, no la sede de la empresa. la ubicación se calcula en el teléfono, sin enviar ips a nadie.", 9.5f, T.p.muted, mono = true, center = true).apply { setLineSpacing(a.dp(2).toFloat(), 1f) }, lp().m(t = a.dp(12)))
+        var last = 0L
+        FwStore.listener = { if (s.sub == "map" && System.currentTimeMillis() - last > 3000) { last = System.currentTimeMillis()
+            val fresh = FwStore.countries.values.map { cs -> synchronized(cs) { ConnMapView.Dest(cs.code, if (mapApp == null) cs.hits else cs.apps[mapApp] ?: 0, cs.trackers) } }.filter { it.hits > 0 }.sortedByDescending { it.hits }
+            map.dests = fresh } }
+        return s.scroll(c)
     }
 
     // =================================================================== herramientas de red (lab)

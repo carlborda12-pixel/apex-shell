@@ -107,7 +107,12 @@ class MainActivity : Activity() {
         lightProfileIfNeeded()
         build()
         launcher = LauncherUi(this)
-        FwStore.pulses += { e -> MAIN.post { if (current == "inicio") home.constellation.pulse(if (e.blocked) "threat" else "app:" + e.app, if (e.blocked) T.p.danger else T.p.accent, !e.blocked) } }
+        FwStore.pulses += { e -> MAIN.post {
+            if (current == "inicio") {
+                home.constellation.pulse(if (e.blocked) "threat" else "app:" + e.app, if (e.blocked) T.p.danger else T.p.accent, !e.blocked)
+                TickerFeed.fromEntry(e)?.let { home.ticker.push(it) }
+            }
+        } }
         registerSystem(packages, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_CHANGED); addAction(Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
@@ -615,6 +620,7 @@ class MainActivity : Activity() {
             "apk" -> { go("escudo"); shield.show("apk") }
             "ping", "trace", "whois", "speed", "dnschk" -> { go("escudo"); shield.show("lab:$name") }
             "foco" -> launcher.focusMenu()
+            "mapa" -> { go("escudo"); shield.show("map") }
             "perfil", "trabajo", "personal" -> if (name == "perfil") launcher.profileMenu() else launcher.switchProfile(if (name == "trabajo") Profiles.WORK else Profiles.PERSONAL)
             "widget" -> launcher.addWidget()
             "tags", "rastreadores" -> { go("escudo"); shield.show("lab:trackers") }
@@ -653,7 +659,7 @@ class MainActivity : Activity() {
         (prefs.ecoAuto && getSystemService(PowerManager::class.java).isPowerSaveMode)
 
     fun applyEffects() {
-        if (current == "inicio") { if (prefs.spin && !eco()) home.clock.ticks.startSpin() else home.clock.ticks.stopSpin(); home.constellation.animate = prefs.spin && !eco() }
+        if (current == "inicio") { if (prefs.spin && !eco()) home.clock.ticks.startSpin() else home.clock.ticks.stopSpin(); home.constellation.animate = prefs.spin && !eco(); home.ticker.animate = !eco() }
         home.updateStats()
     }
 

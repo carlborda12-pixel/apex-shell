@@ -26,7 +26,12 @@ import java.util.concurrent.Executors
 // ============================================================================
 
 object FwStore {
-    class Entry(val t: Long, val domain: String, val uid: Int, val app: String, val blocked: Boolean, val why: String)
+    class Entry(val t: Long, val domain: String, val uid: Int, val app: String, val blocked: Boolean, val why: String,
+                val country: String = "", var firstCountry: Boolean = false)
+
+    /** Conexiones por país (a partir de las ips que devuelve el dns). */
+    class CountryStat(val code: String) { var hits = 0; var trackers = 0; val apps = HashMap<String, Int>(); val domains = LinkedHashSet<String>() }
+    val countries = ConcurrentHashMap<String, CountryStat>()
     class AppStat(val uid: Int, val app: String) { var queries = 0; var blocked = 0; val domains = HashSet<String>() }
 
     @Volatile var running = false
@@ -38,12 +43,22 @@ object FwStore {
     var listener: (() -> Unit)? = null
     val pulses = java.util.concurrent.CopyOnWriteArrayList<(Entry) -> Unit>()
 
-    fun reset() { synchronized(log) { log.clear() }; apps.clear(); total = 0; blockedTotal = 0; since = System.currentTimeMillis() }
+    fun reset() { synchronized(log) { log.clear() }; apps.clear(); countries.clear(); total = 0; blockedTotal = 0; since = System.currentTimeMillis() }
 
     fun add(e: Entry) {
         synchronized(log) { log.addFirst(e); while (log.size > 1500) log.removeLast() }
         total++; if (e.blocked) blockedTotal++
         apps.getOrPut(e.uid) { AppStat(e.uid, e.app) }.let { it.queries++; if (e.blocked) it.blocked++; if (it.domains.size < 300) it.domains += e.domain }
+        if (e.country.isNotEmpty()) {
+            var created = false
+            val cs = countries.getOrPut(e.country) { created = true; CountryStat(e.country) }
+            e.firstCountry = created
+            synchronized(cs) {
+                cs.hits++; cs.apps[e.app] = (cs.apps[e.app] ?: 0) + 1
+                if (isTracker(e.domain)) cs.trackers++
+                if (cs.domains.size < 200) cs.domains += e.domain
+            }
+        }
         listener?.let { MAIN.post(it) }
         for (p in pulses) p(e)
     }
@@ -87,6 +102,7 @@ class GuardVpn : VpnService() {
         if (pfd != null) return START_STICKY
         prefs = Prefs(this)
         reload()
+        Thread { try { GeoIp.load(applicationContext) } catch (e: Exception) { } }.start()
         val b = Builder().setSession("apex · firewall dns").addAddress(VPN_IP, 32).addDnsServer(DNS_IP).addRoute(DNS_IP, 32).setMtu(1500).setBlocking(true)
         try { b.addDisallowedApplication(packageName) } catch (e: Exception) { }
         pfd = try { b.establish() } catch (e: Exception) { null }
@@ -140,7 +156,8 @@ class GuardVpn : VpnService() {
             else -> ""
         }
         val reply = if (why.isNotEmpty()) nxdomain(dns) else forward(dns) ?: return
-        FwStore.add(FwStore.Entry(System.currentTimeMillis(), domain, uid, app, why.isNotEmpty(), why))
+        val country = if (why.isEmpty()) answers(reply).firstOrNull { !GeoIp.isPrivate(it) }?.let { GeoIp.country(it) } ?: "" else ""
+        FwStore.add(FwStore.Entry(System.currentTimeMillis(), domain, uid, app, why.isNotEmpty(), why, country))
         write(dst, src, sport, reply)
     }
 
@@ -148,6 +165,25 @@ class GuardVpn : VpnService() {
         val sb = StringBuilder(); var i = 12
         while (i < d.size) { val l = d[i].toInt() and 0xFF; if (l == 0 || l >= 0xC0) break; if (sb.isNotEmpty()) sb.append('.'); sb.append(String(d, i + 1, minOf(l, d.size - i - 1), Charsets.US_ASCII)); i += l + 1 }
         return sb.toString() to i
+    }
+
+    /** Ips v4 (registros A) de una respuesta dns. */
+    private fun answers(r: ByteArray): List<ByteArray> {
+        if (r.size < 12) return emptyList()
+        val qd = u16(r, 4); val an = u16(r, 6)
+        var i = 12
+        fun skipName() { while (i < r.size) { val l = r[i].toInt() and 0xFF; if (l == 0) { i++; return }; if (l >= 0xC0) { i += 2; return }; i += l + 1 } }
+        repeat(qd) { skipName(); i += 4 }
+        val out = ArrayList<ByteArray>()
+        repeat(an) {
+            if (i >= r.size) return out
+            skipName()
+            if (i + 10 > r.size) return out
+            val type = u16(r, i); val len = u16(r, i + 8); i += 10
+            if (type == 1 && len == 4 && i + 4 <= r.size) out += r.copyOfRange(i, i + 4)
+            i += len
+        }
+        return out
     }
 
     private fun nxdomain(q: ByteArray): ByteArray {

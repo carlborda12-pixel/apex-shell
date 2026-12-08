@@ -1,4 +1,4 @@
-# Apex Shell v3.4 · launcher orbital para Android
+# Apex Shell v3.5 · launcher orbital para Android
 
 Launcher para Android 10 o superior con estética netrunner/cyberpunk: reloj orbital, íconos circulares teñidos con el tema y un escudo de seguridad propio. Solo cambia la interfaz: no toca el sistema ni necesita root.
 
@@ -37,11 +37,22 @@ La barra flotante de abajo tiene cinco apartados propios:
   - se instala una app desde fuera de la tienda
 - **Alarma antirrobo:** suena al máximo volumen si mueven o desenchufan el teléfono, aunque esté en silencio, y solo se apaga con tu PIN.
 - **Monitor de mis sistemas:** revisa cada hora si tus sitios están en línea, la latencia y cuánto le queda al certificado. Avisa si se cae alguno o si un certificado está por vencer.
+- **Mapa de conexiones:** un mapa del mundo con arcos desde Posadas hacia los países a los que se conectan tus apps.
+  - Se puede filtrar por app y ver los dominios de cada país.
+  - El país se calcula dentro del teléfono con una base de datos incluida, sin enviar IPs a nadie.
 - **QR seguro:** analiza cualquier QR (links, wifi, teléfonos) antes de abrirlo, contra estafas con QR falsos.
 - **Autenticador 2FA:** códigos de verificación (TOTP) cifrados en la bóveda y protegidos con el PIN.
 - **Analizador de APK:** tocás un `.apk` en Descargas y elegís Apex. Te muestra permisos, firma, riesgo y si la firma no coincide con la app instalada (copia modificada).
 
 ## Inicio
+
+- **Ticker de novedades:** una línea al pie del inicio que va pasando:
+  - bloqueos del firewall
+  - primeras conexiones a un país
+  - estado de tus sistemas y certificados por vencer
+  - vulnerabilidades explotadas de los últimos días
+  - alertas del vigilante
+  - clima y batería
 
 - **Constelación** (estilo por defecto): tu teléfono en el centro, con la batería alrededor.
   - Alrededor aparecen tu wifi y sus equipos, tus sistemas monitoreados, las apps más activas y las amenazas bloqueadas.
