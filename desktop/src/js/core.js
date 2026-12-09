@@ -51,6 +51,7 @@ const Apex = (() => {
   const alpha = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
   for (const p of Object.values(PALETTES)) { p.line = alpha(p.primary, 0.16); p.line2 = alpha(p.primary, 0.3); }
   let P = PALETTES[pref.get("palette", "netrunner")] || PALETTES.netrunner;
+  function applyMotion() { document.documentElement.classList.toggle("still", pref.get("motion", true) === false); }
   function applyPalette(id) {
     P = PALETTES[id] || PALETTES.netrunner; pref.set("palette", id);
     const r = document.documentElement.style;
@@ -171,5 +172,5 @@ const Apex = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const isPrivateIp = ip => /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip) || ip === "localhost";
 
-  return { greeting, alpha, T, invoke, ps, http, store, pref, notify, openUri, openApp, PALETTES, get P() { return P; }, applyPalette, col, h, s, icon, ring, note, kv, loading, label, btn, head, flash, sheet, closeSheet, copy, fmtBytes, fmtDate, daysSince, sleep, isPrivateIp };
+  return { applyMotion, greeting, alpha, T, invoke, ps, http, store, pref, notify, openUri, openApp, PALETTES, get P() { return P; }, applyPalette, col, h, s, icon, ring, note, kv, loading, label, btn, head, flash, sheet, closeSheet, copy, fmtBytes, fmtDate, daysSince, sleep, isPrivateIp };
 })();

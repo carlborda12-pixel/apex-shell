@@ -3,7 +3,7 @@
 class ConnMap {
   constructor(opts = {}) {
     this.c = Apex.h("canvas", { style: "width:100%;cursor:pointer" });
-    this.dests = []; this.sel = null; this.onSelect = opts.onSelect || null; this.mini = !!opts.mini; this.still = !!opts.still;
+    this.dests = []; this.sel = null; this.onSelect = opts.onSelect || null; this.mini = !!opts.mini; this.still = !!opts.still || Apex.pref.get("motion", true) === false; this.last = 0;
     this.home = [-27.37, -55.9];
     this.c.addEventListener("click", e => this.click(e));
     this.loop = this.loop.bind(this);
@@ -14,26 +14,39 @@ class ConnMap {
   size() {
     const w = this.c.clientWidth || 600, dpr = window.devicePixelRatio || 1;
     const hgt = w / World.COLS * World.ROWS * 1.18;
+    if (w === this.w && dpr === this.dpr && this.bg) return;
     this.c.style.height = hgt + "px";
     this.c.width = w * dpr; this.c.height = hgt * dpr; this.dpr = dpr; this.w = w; this.hh = hgt;
+    this.bg = null;
+  }
+  /** Los ~2.500 puntos de tierra se dibujan una sola vez en una capa aparte; cada cuadro solo la copia. */
+  land() {
+    const key = Apex.P.primary + this.w;
+    if (this.bg && this.bgKey === key) return this.bg;
+    const b = document.createElement("canvas"); b.width = this.c.width; b.height = this.c.height;
+    const g = b.getContext("2d"); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const cw = this.w / World.COLS, rh = this.hh / World.ROWS, r = Math.max(1, Math.min(cw, rh) * 0.28);
+    g.fillStyle = Apex.alpha(Apex.P.primary, 0.22); g.beginPath();
+    for (let row = 0; row < World.ROWS; row++) for (let col = 0; col < World.COLS; col++)
+      if (World.land(col, row)) { const x = (col + 0.5) * cw, y = (row + 0.5) * rh; g.moveTo(x + r, y); g.arc(x, y, r, 0, 6.283); }
+    g.fill();
+    this.bg = b; this.bgKey = key; return b;
   }
   set(dests) { this.dests = dests; if (this.still && this.w) this.draw(0); }
   x(lon) { return (lon + 180) / 360 * this.w; }
   y(lat) { return (World.TOP - lat) / (World.TOP - World.BOTTOM) * this.hh; }
   loop(t) {
     if (!this.c.isConnected) { this.ro.disconnect(); return; }
-    this.draw(t);
+    // 30 cuadros por segundo alcanzan para los arcos y es la mitad de trabajo
+    if (t - this.last >= 33) { this.last = t; this.draw(t); }
     requestAnimationFrame(this.loop);
   }
   draw(t) {
     if (!this.w) this.size();
     const g = this.c.getContext("2d"), P = Apex.P;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.clearRect(0, 0, this.w, this.hh);
-    const cw = this.w / World.COLS, rh = this.hh / World.ROWS, r = Math.max(1, Math.min(cw, rh) * 0.28);
-    g.fillStyle = Apex.alpha(P.primary, 0.22);
-    for (let row = 0; row < World.ROWS; row++) for (let col = 0; col < World.COLS; col++)
-      if (World.land(col, row)) { g.beginPath(); g.arc((col + 0.5) * cw, (row + 0.5) * rh, r, 0, 6.283); g.fill(); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.c.width, this.c.height); g.drawImage(this.land(), 0, 0);
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const ox = this.x(this.home[1]), oy = this.y(this.home[0]);
     const max = Math.max(1, ...this.dests.map(d => d.hits));
     this.dests.forEach((d, i) => {

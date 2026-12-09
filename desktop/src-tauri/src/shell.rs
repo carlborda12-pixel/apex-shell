@@ -48,10 +48,10 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DestroyIcon, DispatchMessageW, EnumWindows, FindWindowW, GetClassLongPtrW, GetForegroundWindow, GetIconInfo, GetMessageW,
     GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
-    IsWindowVisible, PostMessageW, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, SetWindowsHookExW, ShowWindow,
+    IsWindowVisible, PostMessageW, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, SetWindowsHookExW, ShowWindowAsync,
     SystemParametersInfoW, TranslateMessage, GCLP_HICON, GCLP_HICONSM, GWL_EXSTYLE, GW_OWNER, HICON, HWND_BOTTOM, ICONINFO,
     ICON_BIG, ICON_SMALL, ICON_SMALL2, KBDLLHOOKSTRUCT, MSG, SMTO_ABORTIFHUNG, SM_CXSCREEN, SM_CYSCREEN, SPIF_SENDCHANGE,
-    SPI_SETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, WH_KEYBOARD_LL, WM_CLOSE,
+    SPI_SETWORKAREA, SPI_GETMINIMIZEDMETRICS, SPI_SETMINIMIZEDMETRICS, MINIMIZEDMETRICS, ARW_HIDE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SW_SHOWMINNOACTIVE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, WH_KEYBOARD_LL, WM_CLOSE,
     WM_GETICON, WM_KEYDOWN, WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
@@ -322,12 +322,12 @@ pub fn activate(h: isize) {
     unsafe {
         let min = IsIconic(hw).as_bool();
         if LAST_FG.load(Ordering::Relaxed) == h && !min {
-            let _ = ShowWindow(hw, SW_MINIMIZE);
+            let _ = ShowWindowAsync(hw, SW_MINIMIZE);
             LAST_FG.store(0, Ordering::Relaxed);
             return;
         }
         if min {
-            let _ = ShowWindow(hw, SW_RESTORE);
+            let _ = ShowWindowAsync(hw, SW_RESTORE);
         }
         let _ = SetForegroundWindow(hw);
     }
@@ -336,7 +336,7 @@ pub fn activate(h: isize) {
 
 pub fn minimize(h: isize) {
     unsafe {
-        let _ = ShowWindow(hwnd(h), SW_MINIMIZE);
+        let _ = ShowWindowAsync(hwnd(h), SW_MINIMIZE);
     }
 }
 
@@ -357,7 +357,7 @@ pub fn toggle_desktop() {
     } else {
         for h in shown.drain(..).rev() {
             unsafe {
-                let _ = ShowWindow(hwnd(h), SW_RESTORE);
+                let _ = ShowWindowAsync(hwnd(h), SW_RESTORE);
             }
         }
     }
@@ -760,10 +760,47 @@ fn start_key_hook() {
     });
 }
 
+#[link(name = "user32")]
+extern "system" {
+    // sin documentar pero estable desde Windows 95: lo usan todos los shells alternativos
+    fn SetShellWindow(hwnd: *mut c_void) -> i32;
+}
+
+/// Sin el Explorador, Windows deja las ventanas minimizadas como rectángulos negros abajo a la izquierda.
+/// El Explorador le pide a Windows que las esconda (ARW_HIDE); acá hacemos lo mismo, solo para esta sesión.
+fn hide_minimized() {
+    unsafe {
+        let mut mm = MINIMIZEDMETRICS { cbSize: std::mem::size_of::<MINIMIZEDMETRICS>() as u32, ..Default::default() };
+        let p = Some(&mut mm as *mut MINIMIZEDMETRICS as *mut c_void);
+        let _ = SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, mm.cbSize, p, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+        mm.iArrange |= ARW_HIDE;
+        let _ = SystemParametersInfoW(SPI_SETMINIMIZEDMETRICS, mm.cbSize, p, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+    }
+    // las que ya estaban minimizadas se vuelven a minimizar para que se escondan
+    for t in tasks().into_iter().filter(|t| t.min) {
+        unsafe {
+            let _ = ShowWindowAsync(hwnd(t.hwnd), SW_SHOWMINNOACTIVE);
+        }
+    }
+}
+
+/// El escritorio de Apex pasa a ser "la ventana del shell": algunas apps la buscan para abrirse.
+pub fn set_shell_window(w: &tauri::WebviewWindow) {
+    if let Ok(h) = w.hwnd() {
+        unsafe {
+            SetShellWindow(h.0 as *mut c_void);
+        }
+    }
+}
+
 /// Arranca el modo interfaz: barra, escritorio, tecla Windows y programas de inicio.
 pub fn start(app: &AppHandle) {
     ACTIVE.store(true, Ordering::Relaxed);
     let _ = APP.set(app.clone());
+    hide_minimized();
+    if let Some(d) = app.get_webview_window("desk") {
+        set_shell_window(&d);
+    }
     start_key_hook();
     layout(app);
     start_watch(app.clone());
@@ -795,6 +832,7 @@ fn boot_id() -> String {
 pub struct Sys {
     pub online: bool,
     pub battery: i32,
+    pub secs: i64,
     pub ac: bool,
     pub vol: i32,
     pub mute: bool,
@@ -825,7 +863,8 @@ pub fn sys() -> Sys {
     let (vol, mute) = endpoint()
         .and_then(|v| unsafe { Ok(((v.GetMasterVolumeLevelScalar()? * 100.0).round() as i32, v.GetMute()?.as_bool())) })
         .unwrap_or((-1, false));
-    Sys { online, battery, ac: s.ACLineStatus == 1, vol, mute }
+    let secs = if s.BatteryLifeTime == u32::MAX { -1 } else { s.BatteryLifeTime as i64 };
+    Sys { online, battery, secs, ac: s.ACLineStatus == 1, vol, mute }
 }
 
 pub fn set_volume(vol: Option<i32>, mute: Option<bool>) -> Result<(), String> {

@@ -95,15 +95,21 @@ fn store_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
 
 /// Guardado simple en la carpeta de datos de la app (historial, catálogo de cve, sistemas).
 #[tauri::command]
-fn store_get(app: AppHandle, key: String) -> Result<Option<String>, String> {
+async fn store_get(app: AppHandle, key: String) -> Result<Option<String>, String> {
     let p = store_path(&app, &key)?;
-    Ok(fs::read_to_string(p).ok())
+    tauri::async_runtime::spawn_blocking(move || fs::read_to_string(p).ok()).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn store_set(app: AppHandle, key: String, value: String) -> Result<(), String> {
+async fn store_set(app: AppHandle, key: String, value: String) -> Result<(), String> {
     let p = store_path(&app, &key)?;
-    fs::write(p, value).map_err(|e| e.to_string())
+    // se escribe a un archivo temporal y se renombra: si se corta la luz no queda un json a medias
+    tauri::async_runtime::spawn_blocking(move || {
+        let tmp = p.with_extension("json.tmp");
+        fs::write(&tmp, value).and_then(|_| fs::rename(&tmp, &p)).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -165,8 +171,8 @@ fn shell_window(action: String, hwnd: isize) {
 }
 
 #[tauri::command]
-fn shell_desktop() {
-    shell::toggle_desktop();
+async fn shell_desktop() {
+    let _ = tauri::async_runtime::spawn_blocking(shell::toggle_desktop).await;
 }
 
 #[tauri::command]
@@ -203,22 +209,21 @@ async fn shell_status() -> ShellStatus {
 
 /// now = true: cambia ya (cierra el Explorador); false: desde el próximo inicio de sesión.
 #[tauri::command]
-fn shell_enable(app: AppHandle, now: bool) -> Result<(), String> {
-    if now {
-        shell::switch_now(&app)
-    } else {
-        shell::register()
-    }
+async fn shell_enable(app: AppHandle, now: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || if now { shell::switch_now(&app) } else { shell::register() }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn shell_disable(app: AppHandle) {
-    if shell::active() {
-        shell::restore_explorer();
-        app.exit(0);
-    } else {
-        shell::unregister();
-    }
+async fn shell_disable(app: AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        if shell::active() {
+            shell::restore_explorer();
+            app.exit(0);
+        } else {
+            shell::unregister();
+        }
+    })
+    .await;
 }
 
 /// Archivos, carpetas y accesos directos que había en el escritorio de Windows.
@@ -233,8 +238,17 @@ async fn desktop_icon(path: String) -> Option<shell::Icon> {
 }
 
 #[tauri::command]
-fn desktop_open(path: String) -> Result<(), String> {
-    shell::open_desktop_item(&path)
+async fn desktop_open(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || shell::open_desktop_item(&path)).await.map_err(|e| e.to_string())?
+}
+
+/// Abre un panel de la barra (red, batería, escudo…) desde otra ventana, por ejemplo el lanzador.
+#[tauri::command]
+fn bar_open(app: AppHandle, panel: String) {
+    if let Some(b) = app.get_webview_window("bar") {
+        let _ = b.set_focus();
+    }
+    let _ = app.emit_to("bar", "open-panel", panel);
 }
 
 /// Conexiones de red leídas directo de Windows (sin abrir PowerShell).
@@ -398,7 +412,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             run_ps, http, speed_down, speed_up, latency, notify, pick_file, open_target, autostart, store_get, store_set, show_main,
             hide_launcher, launcher_toggle, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
-            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open
+            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar apex deck");

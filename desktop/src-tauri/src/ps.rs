@@ -213,6 +213,48 @@ Add-Type -AssemblyName System.Windows.Forms
 'true'
 "#;
 
+/// Estado de la red para el panel de la barra: conexión, ip, puerta de enlace, dns y redes wifi cercanas.
+const NET: &str = r#"
+$o = [ordered]@{ name = ''; alias = ''; ipv4 = ''; gw = ''; dns = @(); ssid = ''; signal = -1; wifi = $false; networks = @() }
+$c = Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1
+if ($c) {
+  $o.alias = $c.InterfaceAlias; $o.ipv4 = [string]($c.IPv4Address | Select-Object -First 1).IPAddress
+  $o.gw = [string]($c.IPv4DefaultGateway | Select-Object -First 1).NextHop; $o.dns = @($c.DNSServer | Where-Object { $_.AddressFamily -eq 2 } | ForEach-Object { $_.ServerAddresses })
+  $p = Get-NetConnectionProfile -InterfaceIndex $c.InterfaceIndex -ErrorAction SilentlyContinue | Select-Object -First 1; if ($p) { $o.name = $p.Name }
+}
+$wi = (netsh wlan show interfaces) 2>$null
+if ($LASTEXITCODE -eq 0 -and $wi) {
+  $o.wifi = $true
+  foreach ($l in $wi) {
+    if ($l -match '^\s*SSID\s*:\s*(.+)$') { $o.ssid = $matches[1].Trim() }
+    elseif ($l -match ':\s*(\d+)\s*%') { $o.signal = [int]$matches[1] }
+  }
+  $known = @((netsh wlan show profiles) 2>$null | Where-Object { $_ -match ':\s*\S' -and $_ -match '^\s{4}\S' } | ForEach-Object { ($_ -split ':', 2)[1].Trim() })
+  $nets = @{}; $cur = $null
+  foreach ($l in ((netsh wlan show networks mode=bssid) 2>$null)) {
+    if ($l -match '^SSID\s+\d+\s*:\s*(.*)$') { $cur = $matches[1].Trim(); if ($cur -and -not $nets.ContainsKey($cur)) { $nets[$cur] = [ordered]@{ ssid = $cur; signal = 0; secure = $true; known = ($known -contains $cur) } } }
+    elseif ($cur -and $l -match ':\s*(\d+)\s*%') { $v = [int]$matches[1]; if ($v -gt $nets[$cur].signal) { $nets[$cur].signal = $v } }
+    elseif ($cur -and $l -match '^\s+\S.*:\s*(Open|Abierta|Abierto)\s*$') { $nets[$cur].secure = $false }
+  }
+  $o.networks = @($nets.Values | Sort-Object { -$_.signal } | Select-Object -First 15)
+}
+$o | ConvertTo-Json -Depth 4 -Compress
+"#;
+
+/// Conecta a una red wifi. Si hay clave, crea el perfil (WPA2/WPA3 personal) y se conecta.
+const WIFI: &str = r#"
+$ssid = $env:APX_ARG0; $key = $env:APX_ARG1
+if ($key) {
+  $hex = ([System.Text.Encoding]::UTF8.GetBytes($ssid) | ForEach-Object { $_.ToString('X2') }) -join ''
+  $esc = [System.Security.SecurityElement]::Escape($ssid); $k = [System.Security.SecurityElement]::Escape($key)
+  $xml = "<?xml version=`"1.0`"?><WLANProfile xmlns=`"http://www.microsoft.com/networking/WLAN/profile/v1`"><name>$esc</name><SSIDConfig><SSID><hex>$hex</hex><name>$esc</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>auto</connectionMode><MSM><security><authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption><sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>$k</keyMaterial></sharedKey></security></MSM></WLANProfile>"
+  $f = Join-Path $env:TEMP ("apx-" + [guid]::NewGuid().ToString() + ".xml")
+  try { Set-Content -LiteralPath $f -Value $xml -Encoding UTF8; $null = netsh wlan add profile filename="$f" user=current } finally { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+}
+$r = (netsh wlan connect name="$ssid") 2>&1 | Out-String
+@{ ok = ($LASTEXITCODE -eq 0); msg = $r.Trim() } | ConvertTo-Json -Compress
+"#;
+
 fn script(name: &str) -> Option<&'static str> {
     Some(match name {
         "shield" => SHIELD,
@@ -232,6 +274,8 @@ fn script(name: &str) -> Option<&'static str> {
         "lock" => LOCK,
         "startup" => STARTUP,
         "sleep" => SLEEP,
+        "net" => NET,
+        "wifi" => WIFI,
         _ => return None,
     })
 }
@@ -263,7 +307,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
 mod tests {
     #[test]
     fn known_scripts() {
-        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep"] {
+        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep", "net", "wifi"] {
             assert!(super::script(n).is_some(), "{n}");
         }
         assert!(super::script("rm").is_none());

@@ -150,3 +150,7 @@ body:has(#top) { flex-direction: column; }
 .head.kali .l2 { display: flex; align-items: baseline; }
 .head.kali .l2 .u { margin-right: 8px; }
 .head.kali h1 { font-family: var(--mono); font-size: 20px; font-weight: 700; margin: 0 10px 0 0; }
+
+/* animaciones apagadas desde ajustes */
+html.still *, html.still *::before, html.still *::after { animation: none !important; transition: none !important; }
+html.still .ticker .tk { padding-left: 0; }
