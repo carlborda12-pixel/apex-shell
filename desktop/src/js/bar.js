@@ -19,18 +19,34 @@
       invoke("shell_icon", { hwnd: t.hwnd, exe: t.exe }).then(r => {
         if (!r) return;
         const raw = Uint8ClampedArray.from(atob(r.rgba), c => c.charCodeAt(0));
-        icons.set(k, { w: r.w, h: r.h, img: new ImageData(raw, r.w, r.h) }); paintTasks();
+        icons.set(k, { w: r.w, h: r.h, img: new ImageData(raw, r.w, r.h) });
+        for (const [hw, b] of btns) if (b._key === k) b.replaceChild(iconEl(b._t), b.firstChild);
       }).catch(() => { });
     }
     return glyph(t.title);
   }
+  /** Un botón por ventana, reutilizado: si cambia el título solo se cambia el texto. */
+  const btns = new Map();
+  function taskBtn(t) {
+    let b = btns.get(t.hwnd);
+    if (!b) {
+      b = h("button", { class: "tk",
+        onclick: () => invoke("shell_window", { action: "activate", hwnd: t.hwnd }),
+        onauxclick: e => { if (e.button === 1) invoke("shell_window", { action: "close", hwnd: t.hwnd }); },
+        oncontextmenu: e => { e.preventDefault(); taskMenu(b._t, e.currentTarget); } }, iconEl(t), h("span", { class: "nm" }, t.title));
+      b._key = keyOf(t); btns.set(t.hwnd, b);
+    }
+    if (!b._t || b._t.title !== t.title) { b.lastChild.textContent = t.title; b.title = t.title; }
+    b._t = t;
+    b.className = "tk" + (t.active && !t.min ? " on" : "") + (t.min ? " min" : "");
+    return b;
+  }
   function paintTasks() {
-    $("tasks").replaceChildren(...tasks.map(t => h("button", {
-      class: "tk" + (t.active && !t.min ? " on" : "") + (t.min ? " min" : ""), title: t.title,
-      onclick: () => invoke("shell_window", { action: "activate", hwnd: t.hwnd }),
-      onauxclick: e => { if (e.button === 1) invoke("shell_window", { action: "close", hwnd: t.hwnd }); },
-      oncontextmenu: e => { e.preventDefault(); taskMenu(t, e.currentTarget); },
-    }, iconEl(t), h("span", { class: "nm" }, t.title))));
+    const box = $("tasks"), live = new Set(tasks.map(t => t.hwnd));
+    for (const hw of [...btns.keys()]) if (!live.has(hw)) { btns.get(hw).remove(); btns.delete(hw); }
+    const want = tasks.map(taskBtn);
+    // solo se reordena si cambió el orden
+    if (want.length !== box.children.length || want.some((b, i) => box.children[i] !== b)) box.replaceChildren(...want);
   }
 
   // ------------------------------------------------------------ apps fijadas (se fijan desde el lanzador)
@@ -51,11 +67,11 @@
     const ml = !mon.total ? null : mon.up < mon.total ? 3 : 0;
     const volTxt = sys.vol < 0 ? "--" : sys.mute ? "mudo" : sys.vol + "%";
     const items = [
-      chip(sl, shield == null ? "escudo" : String(shield.score), "escudo del pc", () => Apex.invoke("show_main", { page: "shield" })),
-      mon.total ? chip(ml, `${mon.up}/${mon.total}`, "mis sistemas en línea", () => Apex.invoke("show_main", { page: "systems" })) : null,
-      chip(sys.online ? 0 : 3, sys.online ? "red" : "sin red", sys.online ? "conectado a internet" : "sin internet", () => Apex.openUri("ms-settings:network")),
+      chip(sl, shield == null ? "escudo" : String(shield.score), "escudo del pc", e => shieldMenu(e.currentTarget)),
+      chip(ml, mon.total ? `${mon.up}/${mon.total}` : "sistemas", "mis sistemas", e => sitesMenu(e.currentTarget)),
+      chip(sys.online ? 0 : 3, sys.online ? "red" : "sin red", sys.online ? "conectado a internet" : "sin internet", e => netMenu(e.currentTarget)),
       chip(null, [icon(sys.mute ? "mute" : "vol"), volTxt], "volumen (rueda del mouse para cambiar)", e => volumeMenu(e.currentTarget), { onwheel: e => wheel(e) }),
-      sys.battery >= 0 ? chip(sys.battery < 15 && !sys.ac ? 3 : sys.battery < 30 && !sys.ac ? 2 : null, [icon(sys.ac ? "plug" : "batt"), sys.battery + "%"], sys.ac ? "cargando" : "batería", () => Apex.openUri("ms-settings:batterysaver")) : null,
+      sys.battery >= 0 ? chip(sys.battery < 15 && !sys.ac ? 3 : sys.battery < 30 && !sys.ac ? 2 : null, [icon(sys.ac ? "plug" : "batt"), sys.battery + "%"], sys.ac ? "cargando" : "batería", e => batteryMenu(e.currentTarget)) : null,
       h("button", { id: "clock", onclick: e => calendar(e.currentTarget) }, h("b", null, ""), h("span", null, "")),
       h("button", { title: "apagar, reiniciar, bloquear", onclick: e => powerMenu(e.currentTarget) }, icon("power")),
     ];
@@ -74,6 +90,7 @@
   }
   async function refreshSys() { try { sys = await invoke("shell_sys"); paintTray(); } catch { } }
   async function refreshStore() {
+    mon.st = null;
     shield = await Apex.store.get("shieldsum", null);
     const sites = await Apex.store.get("sites", []), st = await Apex.store.get("monstate", {});
     mon = { total: sites.length, up: sites.filter(s => st[s.url]?.up).length };
@@ -124,6 +141,60 @@
     openPanel(anchor, 320, [h("div", { class: "ttl" }, now.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).toLowerCase()), h("div", { class: "cal" }, cells)]);
   }
 
+
+  // ------------------------------------------------------------ paneles de la bandeja
+  const row = (left, right, cls = "") => h("div", { class: "kvr " + cls }, h("span", null, left), h("b", null, right));
+  function shieldMenu(anchor) {
+    const sc = shield?.score;
+    openPanel(anchor, 300, [h("div", { class: "ttl" }, "escudo del pc"),
+      h("div", { class: "big", style: `color:${levelCol(sc == null ? null : sc >= 80 ? 0 : sc >= 55 ? 2 : 3)}` }, sc == null ? "--" : sc + "/100"),
+      h("div", { class: "s" }, shield ? `${shield.issues} puntos para corregir · revisado ${Apex.fmtDate(shield.at)}` : "todavía no se revisó"),
+      ...(shield?.top || []).slice(0, 4).map(x => h("div", { class: "iss" }, h("div", { class: "dot", style: `background:${levelCol(x.lvl)}` }), x.t)),
+      h("div", { class: "sep" }), item("shield", "ver el escudo completo", () => invoke("show_main", { page: "shield" }))]);
+  }
+  async function sitesMenu(anchor) {
+    const sites = await Apex.store.get("sites", []), st = await Apex.store.get("monstate", {});
+    openPanel(anchor, 120 + Math.min(sites.length, 8) * 30, [h("div", { class: "ttl" }, "mis sistemas"),
+      ...(sites.length ? sites.slice(0, 8).map(s => { const x = st[s.url]; return h("div", { class: "iss" }, h("div", { class: "dot", style: `background:${!x ? Apex.P.muted : x.up ? Apex.P.primary : Apex.P.danger}` }), h("span", { class: "grow" }, s.name), h("span", { class: "s" }, !x ? "--" : x.up ? x.ms + " ms" : "caído")); })
+        : [h("div", { class: "s", style: "padding:4px 8px" }, "sin sistemas: agregalos con el + del escritorio")]),
+      h("div", { class: "sep" }), item("radar", "abrir mis sistemas", () => invoke("show_main", { page: "systems" }))]);
+  }
+  function batteryMenu(anchor) {
+    const t = sys.secs > 0 ? `${Math.floor(sys.secs / 3600)} h ${Math.round(sys.secs % 3600 / 60)} min` : sys.ac ? "enchufada" : "calculando…";
+    openPanel(anchor, 200, [h("div", { class: "ttl" }, "batería"), h("div", { class: "big" }, sys.battery + "%"),
+      h("div", { class: "bat" }, h("div", { style: `width:${sys.battery}%;background:${sys.battery < 15 ? Apex.P.danger : sys.battery < 30 ? Apex.P.accent : Apex.P.primary}` })),
+      row(sys.ac ? "cargando" : "restante", t), h("div", { class: "sep" }), item("gear", "opciones de energía", () => Apex.openUri("ms-settings:powersleep"))]);
+  }
+  async function netMenu(anchor) {
+    const body = h("div", null, h("div", { class: "s", style: "padding:6px 8px" }, "leyendo la red…"));
+    openPanel(anchor, 470, [h("div", { class: "ttl" }, "red"), body]);
+    let n; try { n = await Apex.ps("net"); } catch (e) { body.replaceChildren(h("div", { class: "s c-bad" }, String(e))); return; }
+    if (!n) return;
+    const connect = async (ssid, key) => {
+      body.replaceChildren(h("div", { class: "s", style: "padding:6px 8px" }, `conectando a ${ssid}…`));
+      try { const r = await Apex.ps("wifi", [ssid, key || ""]); Apex.flash(r?.ok ? `conectado a ${ssid}` : (r?.msg || "no se pudo conectar"), !r?.ok); } catch (e) { Apex.flash(String(e), true); }
+      setTimeout(() => { refreshSys(); netMenu(anchor); }, 2500);
+    };
+    const ask = net => { const k = h("input", { class: "field", type: "password", placeholder: `clave de ${net.ssid}` });
+      k.onkeydown = e => { if (e.key === "Enter") connect(net.ssid, k.value); };
+      body.replaceChildren(h("div", { class: "s", style: "padding:4px 8px 8px" }, "red nueva: la clave se guarda en windows, no en apex"), k,
+        h("div", { style: "display:flex;gap:6px;margin-top:8px" }, item("check", "conectar", () => connect(net.ssid, k.value)), item("x", "volver", () => netMenu(anchor)))); setTimeout(() => k.focus(), 30); };
+    body.replaceChildren(
+      row(n.wifi && n.ssid ? "wifi" : "conexión", n.ssid || n.name || (sys.online ? "conectado" : "sin red")),
+      n.signal >= 0 ? row("señal", n.signal + "%") : null, n.ipv4 ? row("ip local", n.ipv4) : null, n.gw ? row("router", n.gw) : null,
+      n.dns?.length ? row("dns", n.dns.slice(0, 2).join(" · ")) : null,
+      n.networks?.length ? h("div", { class: "ttl", style: "margin-top:8px" }, "redes cercanas") : null,
+      h("div", { class: "nets" }, (n.networks || []).map(w => h("button", { class: "it" + (w.ssid === n.ssid ? " on" : ""), onclick: () => w.ssid === n.ssid ? null : w.known || !w.secure ? connect(w.ssid) : ask(w) },
+        h("span", { class: "sig" }, "▂▄▆█".slice(0, Math.max(1, Math.ceil(w.signal / 25)))), h("span", { class: "grow" }, w.ssid), h("span", { class: "s" }, w.ssid === n.ssid ? "conectado" : w.known ? "guardada" : w.secure ? "🔒" : "abierta")))),
+      h("div", { class: "sep" }), item("gear", "configuración de red", () => Apex.openUri("ms-settings:network")));
+  }
+  if (Apex.T) Apex.T.event.listen("open-panel", e => {
+    const map = { net: [netMenu, "red"], battery: [batteryMenu, "batería"], shield: [shieldMenu, "escudo"], sites: [sitesMenu, "sistemas"], power: [powerMenu, "apagar"] };
+    const [fn, title] = map[e.payload] || []; if (!fn) return;
+    const a = [...document.querySelectorAll("#tray button")].find(b => (b.title || "").includes(title) || b.textContent.includes(title)) || $("tray");
+    fn(a);
+  });
+
   // ------------------------------------------------------------ menú de aplicaciones (estilo whisker de kali)
   const loadApps = async () => {
     let apps = []; try { apps = JSON.parse(localStorage.getItem("apx_apps") || "[]"); } catch { }
@@ -172,7 +243,8 @@
     h("button", { title: "panel de apex", onclick: () => invoke("show_main", { page: "home" }) }, icon("shield")));
   if (Apex.T) Apex.T.event.listen("start-menu", () => startMenu());
   $("peek").onclick = () => invoke("shell_desktop");
-  if (Apex.T) Apex.T.event.listen("tasks", e => { tasks = e.payload || []; paintTasks(); });
+  let pendingPaint = 0;
+  if (Apex.T) Apex.T.event.listen("tasks", e => { tasks = e.payload || []; if (!pendingPaint) pendingPaint = requestAnimationFrame(() => { pendingPaint = 0; paintTasks(); }); });
   invoke("shell_tasks").then(t => { tasks = t || []; paintTasks(); }).catch(() => { });
   paintPins(); paintTray(); refreshSys(); refreshStore();
   setInterval(tickClock, 10000); setInterval(refreshSys, 20000); setInterval(refreshStore, 60000);

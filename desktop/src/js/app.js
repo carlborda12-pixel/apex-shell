@@ -68,6 +68,7 @@ const Settings = (() => {
           onchange: e => { Apex.pref.set("name", e.target.value.trim()); render(root); } })),
       h("div", { class: "grid2" },
         toggle("arrancar con windows (en la bandeja)", String(auto) === "true", async () => { try { await Apex.invoke("autostart", { mode: String(auto) === "true" ? "off" : "on" }); } catch (e) { Apex.flash(String(e), true); } render(root); }),
+        toggle("animaciones (mapa y ticker)", Apex.pref.get("motion", true), () => { Apex.pref.set("motion", !Apex.pref.get("motion", true)); Apex.applyMotion(); render(root); }),
         toggle("avisos del monitor de sistemas", Apex.pref.get("monAlerts", true), () => { Apex.pref.set("monAlerts", !Apex.pref.get("monAlerts", true)); render(root); }),
         h("div", { class: "card" }, h("div", { class: "t" }, "lanzador"), h("div", { class: "s" }, "alt+espacio abre el buscador de apps y comandos desde cualquier lado")),
         h("div", { class: "card" }, h("div", { class: "t" }, "cerrar la ventana"), h("div", { class: "s" }, "apex deck sigue en la bandeja (al lado del reloj) para el monitor y el lanzador. para salir del todo: clic derecho en el ícono → salir"))),
@@ -79,7 +80,7 @@ const Settings = (() => {
       label("privacidad"),
       h("div", { class: "card" }, h("div", { class: "s", style: "line-height:1.8" }, "· los países de las conexiones se calculan en la pc, con una base incluida en la app", h("br"), "· apex deck no manda datos a apextech ni a nadie: solo consulta los sitios que vos revisás, cloudflare (dns y velocidad), rdap (whois) y cisa (vulnerabilidades)", h("br"), "· los informes y el historial quedan en tu carpeta de usuario")),
       label("acerca de"),
-      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.3 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
+      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.4 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
         h("div", { class: "btns", style: "margin-top:10px" }, btn("salir de apex deck", "d", () => Apex.invoke("quit_app")))));
   }
   function shellCard(sh, root) {
@@ -163,7 +164,10 @@ const App = (() => {
       h("div", { class: "grow" }), stat, clock);
     if (Apex.T) Apex.T.event.listen("goto", e => open(String(e.payload)));
     go("home");
-    Shield.scan().then(() => { tickS(); const u = Shield.data()?.user; if (u) localStorage.setItem("apx_user", u); if (app.page === "home") go("home"); });
+    // la revisión del escudo (powershell, unos segundos) se hace recién cuando la ventana se ve
+    const firstScan = () => Shield.scan().then(() => { tickS(); const u = Shield.data()?.user; if (u) localStorage.setItem("apx_user", u); if (app.page === "home") go("home"); });
+    if (document.visibilityState !== "hidden") firstScan();
+    else document.addEventListener("visibilitychange", function once() { if (document.visibilityState !== "hidden") { document.removeEventListener("visibilitychange", once); firstScan(); } });
     Conns.start();
     document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" ? Conns.stop() : Conns.start());
     Systems.startMonitor();

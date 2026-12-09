@@ -160,10 +160,12 @@ const Apex = (() => {
   }
   function sheet(title, body) {
     const sh = document.getElementById("sheet");
-    sh.replaceChildren(h("div", { class: "box", onclick: e => e.stopPropagation() }, h("h3", null, title), body));
+    sh.replaceChildren(h("div", { class: "box", onclick: e => e.stopPropagation() }, h("button", { class: "x", title: "cerrar (esc)", onclick: closeSheet }, "×"), h("h3", null, title), body));
     sh.className = "show"; sh.onclick = () => sh.className = "";
   }
-  const closeSheet = () => document.getElementById("sheet").className = "";
+  const closeSheet = () => { const sh = document.getElementById("sheet"); if (sh) sh.className = ""; };
+  // Esc cierra el cuadro de diálogo; además tiene una × visible
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
   async function copy(t) { try { await navigator.clipboard.writeText(t); flash("> copiado"); } catch { flash("no se pudo copiar", true); } }
 
   const fmtBytes = b => b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + " gb" : b >= 1 << 20 ? (b / (1 << 20)).toFixed(1) + " mb" : b >= 1024 ? Math.round(b / 1024) + " kb" : b + " b";
@@ -172,5 +174,6 @@ const Apex = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const isPrivateIp = ip => /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip) || ip === "localhost";
 
+  applyMotion();
   return { applyMotion, greeting, alpha, T, invoke, ps, http, store, pref, notify, openUri, openApp, PALETTES, get P() { return P; }, applyPalette, col, h, s, icon, ring, note, kv, loading, label, btn, head, flash, sheet, closeSheet, copy, fmtBytes, fmtDate, daysSince, sleep, isPrivateIp };
 })();

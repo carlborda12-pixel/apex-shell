@@ -14,7 +14,8 @@
     ["velocidad", "test de velocidad", () => main("lab:speed")], ["exe", "analizar un ejecutable", () => main("lab:exe")],
     ["bloquear", "bloquear la pc (win+l)", () => Apex.ps("lock").then(hide)], ["ajustes", "ajustes de apex deck", () => main("settings")],
     ["windows update", "buscar actualizaciones", () => uri("ms-settings:windowsupdate")], ["seguridad", "seguridad de windows", () => uri("windowsdefender:")],
-    ["wifi", "redes disponibles", () => uri("ms-availablenetworks:")], ["actualizar apps", "volver a leer el menú inicio", () => loadApps(true)],
+    ["wifi", "redes disponibles y conexión", () => shellOn ? (Apex.invoke("bar_open", { panel: "net" }), hide()) : uri("ms-availablenetworks:")],
+    ["batería", "carga y tiempo restante", () => shellOn ? (Apex.invoke("bar_open", { panel: "battery" }), hide()) : uri("ms-settings:batterysaver")], ["actualizar apps", "volver a leer el menú inicio", () => loadApps(true)],
     ["archivos", "explorador de archivos (win+e)", () => sys("files")], ["administrador de tareas", "procesos y rendimiento", () => sys("taskmgr")],
     ["terminal", "consola de comandos", () => sys("terminal")], ["panel de control", "configuración clásica", () => sys("control")],
     ["configuración", "configuración de windows", () => uri("ms-settings:")],
@@ -23,7 +24,9 @@
   ];
   const sys = t => Apex.invoke("open_target", { kind: "sys", target: t }).then(hide).catch(e => Apex.flash(String(e), true));
   const power = a => { hide(); Apex.invoke("shell_power", { action: a }); };
+  let shellOn = false;
   Apex.invoke("shell_status").then(st => {
+    shellOn = !!st.active;
     if (st.active) CMDS.push(["volver a windows", "salir del modo interfaz y abrir el explorador", () => Apex.invoke("shell_disable")]);
     else CMDS.push(["interfaz", "usar apex como interfaz de windows", () => main("settings")]);
   }).catch(() => { });

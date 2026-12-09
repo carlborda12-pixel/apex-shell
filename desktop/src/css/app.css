@@ -154,3 +154,7 @@ body:has(#top) { flex-direction: column; }
 /* animaciones apagadas desde ajustes */
 html.still *, html.still *::before, html.still *::after { animation: none !important; transition: none !important; }
 html.still .ticker .tk { padding-left: 0; }
+
+#sheet .box { position: relative; }
+#sheet .box > .x { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line2); background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; }
+#sheet .box > .x:hover { color: var(--text); }
