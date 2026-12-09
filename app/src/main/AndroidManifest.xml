@@ -108,6 +108,24 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="apexshell" android:host="audit" />
             </intent-filter>
+            <!-- qr de vinculación de apex deck (pc): apexdeck://pair?h=…&k=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="apexdeck" android:host="pair" />
+            </intent-filter>
+            <!-- compartir un link, texto o archivo → se manda a la pc vinculada -->
+            <intent-filter android:label="mandar a la pc">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="mandar a la pc">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
         </activity>
 
         <activity

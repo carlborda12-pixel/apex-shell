@@ -145,6 +145,14 @@ La versión de escritorio está en `desktop/` (Tauri 2: Rust + HTML/JS, ~10 MB, 
 
 Se compila solo en GitHub Actions (`.github/workflows/deck.yml`) y se publica como `ApexDeck-…-setup.exe` en Releases.
 
+## Vincular el celular con la PC
+
+En Apex Deck: Ajustes → vincular celular → aparece un QR. En Apex Shell: escudo → pc vinculada → escanear.
+Desde el celular: abrir links en la PC, pasar texto al portapapeles (ida y vuelta), bloquear la PC, ver el estado de tus sistemas y los avisos,
+y "compartir → Apex Shell" manda links, texto o archivos (hasta 15 MB) a la PC. Desde la PC se mandan links o texto al celular.
+Solo funciona en la red local (puerto 47321, regla de firewall para redes privadas); todo va cifrado con AES-256-GCM con la clave del QR,
+con hora y número único contra repeticiones. "Clave nueva" desvincula.
+
 ## Cómo compilarlo
 
 ### Opción A — Android Studio

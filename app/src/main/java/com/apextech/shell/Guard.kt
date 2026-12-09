@@ -25,6 +25,7 @@ object QrInspect {
         class Wifi(val ssid: String, val security: String, val password: String?, val hidden: Boolean) : Kind()
         class Otp(val uri: String, val label: String) : Kind()
         class Audit(val raw: String) : Kind()
+        class Pair(val raw: String) : Kind()
         class Phone(val number: String, val sms: Boolean, val body: String?) : Kind()
         class Mail(val to: String) : Kind()
         class Text(val text: String) : Kind()
@@ -36,6 +37,7 @@ object QrInspect {
         val s = raw.trim()
         return when {
             AuditTicket.looksLike(s) -> Kind.Audit(s)
+            s.startsWith("apexdeck://pair", true) -> Kind.Pair(s)
             s.startsWith("otpauth://", true) -> Kind.Otp(s, Uri.decode(Uri.parse(s).path?.trimStart('/') ?: "cuenta"))
             s.startsWith("WIFI:", true) -> {
                 val f = Regex("([TSPH]):((?:\\\\.|[^;])*);").findAll(s.substring(5)).associate { it.groupValues[1] to unescape(it.groupValues[2]) }

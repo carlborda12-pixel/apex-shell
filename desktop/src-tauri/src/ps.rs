@@ -296,6 +296,29 @@ if ($env:APX_ARG0) {
 ConvertTo-Json -InputObject @($radios | ForEach-Object { @{ kind = [string]$_.Kind; state = [string]$_.State; name = $_.Name } }) -Compress
 "#;
 
+/// Portapapeles de la PC (para el celular vinculado).
+const CLIPSET: &str = r#"
+Set-Clipboard -Value $env:APX_ARG0
+'true'
+"#;
+const CLIPGET: &str = r#"
+$t = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+if ($null -eq $t) { $t = '' }
+ConvertTo-Json -InputObject ([string]$t) -Compress
+"#;
+
+/// Abre el puerto de la vinculación solo en redes privadas (pide permiso de administrador una vez).
+const LINKFW: &str = r#"
+$rule = 'ApexDeck: vincular celular'
+if (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) { 'true'; return }
+$exe = ((Get-Process -Id $PID).Parent.Path) -replace "'", "''"
+if (-not $exe) { $exe = (Get-CimInstance Win32_Process -Filter "ProcessId=$((Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId)").ExecutablePath -replace "'", "''" }
+$cmd = "New-NetFirewallRule -DisplayName '$rule' -Direction Inbound -Protocol TCP -LocalPort 47321 -Program '$exe' -Profile Private -Action Allow | Out-Null"
+$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile', '-EncodedCommand', $enc } catch { 'cancelado'; return }
+[bool](Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) | ConvertTo-Json -Compress
+"#;
+
 fn script(name: &str) -> Option<&'static str> {
     Some(match name {
         "shield" => SHIELD,
@@ -320,6 +343,9 @@ fn script(name: &str) -> Option<&'static str> {
         "capture" => CAPTURE,
         "bright" => BRIGHT,
         "radios" => RADIOS,
+        "clipset" => CLIPSET,
+        "clipget" => CLIPGET,
+        "linkfw" => LINKFW,
         _ => return None,
     })
 }
@@ -351,7 +377,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
 mod tests {
     #[test]
     fn known_scripts() {
-        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep", "net", "wifi", "capture", "bright", "radios"] {
+        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep", "net", "wifi", "capture", "bright", "radios", "clipset", "clipget", "linkfw"] {
             assert!(super::script(n).is_some(), "{n}");
         }
         assert!(super::script("rm").is_none());

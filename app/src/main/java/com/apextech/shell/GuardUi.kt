@@ -74,6 +74,7 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
     fun handleQr(raw: String) {
         when (val k = QrInspect.inspect(raw)) {
             is QrInspect.Kind.Audit -> s.audit.open(k.raw)
+            is QrInspect.Kind.Pair -> s.link.pairFrom(k.raw)
             is QrInspect.Kind.Otp -> openTotp { addTotp(k.uri) }
             else -> { qr = k; a.go("escudo"); s.show("qr") }
         }

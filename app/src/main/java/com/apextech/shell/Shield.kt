@@ -50,6 +50,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
             "sys" -> audit.hub()
             "qr" -> guard.qrView(); "totp" -> guard.totpView(); "apk" -> guard.apkView(); "watch" -> guard.watchView()
             "alarm" -> guard.alarmView(); "monitor" -> guard.monitorView(); "fw" -> guard.fwView(); "map" -> guard.mapView()
+            "pc" -> link.view()
             else -> if (name.startsWith("lab:")) lab.tool(name.removePrefix("lab:")) else if (name.startsWith("sys:")) audit.view(name.removePrefix("sys:")) else hub()
         }
         host.addView(v, flp())
@@ -60,6 +61,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
     val lab = Lab(a, this)
     val audit = AuditUi(a, this)
     val guard = GuardUi(a, this)
+    val link = LinkUi(a, this)
 
     fun back(): Boolean {
         show(when { sub == "hub" -> return false; sub == "lab:permapp" -> "lab:perms"; sub.startsWith("lab:") -> "lab"; sub.startsWith("sys:") -> "sys"; else -> "hub" })
@@ -171,6 +173,7 @@ class ShieldPage(a: MainActivity) : Page(a) {
             Triple(R.drawable.ic_link, "anti-phishing", (if (!a.prefs.antiPhishing) "apagado" else if (phishToday > 0) "$phishToday detectado${if (phishToday > 1) "s" else ""}" else "activo") to (if (phishToday > 0) 1 else 0)) to "links",
             Triple(R.drawable.ic_list, "registro", (if (intr > 0) "$intr intruso${if (intr > 1) "s" else ""}" else "${log.size} eventos") to (if (intr > 0) 2 else 0)) to "log",
             Triple(R.drawable.ic_scan, "qr seguro", "escaneá antes de abrir" to 0) to "qr",
+            Triple(R.drawable.ic_lap, "pc vinculada", link.tileState()) to "pc",
             Triple(R.drawable.ic_key, "autenticador 2fa", "${try { Totp.load(a).size } catch (e: Exception) { 0 }} códigos" to 0) to "totp"
         )
         val grid = a.vbox()

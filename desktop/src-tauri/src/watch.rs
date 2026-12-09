@@ -121,7 +121,7 @@ pub fn start(app: AppHandle) {
             if tick % 2 == 0 && c.ports {
                 let cur: HashSet<(u16, String)> = crate::shell::listeners()
                     .into_iter()
-                    .filter(|(ip, _, _)| !ip.is_loopback())
+                    .filter(|(ip, port, pid)| !ip.is_loopback() && !(*pid == std::process::id() && *port == crate::link::PORT))
                     .map(|(_, port, pid)| {
                         let exe = crate::shell::exe_of(pid);
                         let name = std::path::Path::new(&exe).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| if pid == 4 { "System".into() } else { format!("pid {pid}") });

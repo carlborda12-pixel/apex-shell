@@ -18,6 +18,7 @@ Usa los mismos datos de países y fuentes que la app de Android (`desktop/src/da
 | Qué | Origen | Licencia |
 |---|---|---|
 | Lector de QR desde imágenes (`desktop/src/vendor/jsQR.js`) | [jsQR](https://github.com/cozmo/jsQR) | Apache 2.0 (ver `jsQR.LICENSE.txt`) |
+| Generador de QR para vincular el celular (`desktop/src/vendor/qrcode.js`) | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) de Kazuhiko Arase | MIT |
 | Marco de la app de escritorio | [Tauri](https://tauri.app) y sus plugins | MIT / Apache 2.0 |
 | Vulnerabilidades explotadas | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) (se descarga al usarla) | dominio público (gobierno de EE. UU.) |
 

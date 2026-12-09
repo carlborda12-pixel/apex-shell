@@ -291,6 +291,21 @@ class MainActivity : Activity() {
 
     /** Acciones pedidas desde la pantalla de ajustes. */
     private fun handleAction(i: Intent?): Boolean {
+        // qr de vinculación de apex deck (pc) leído con la cámara
+        if (i?.data?.scheme == "apexdeck") {
+            val raw = i.dataString ?: return false
+            i.data = null
+            if (prefs.guest || prefs.panic) { flash("no disponible en este modo", true); return true }
+            MAIN.post { shield.link.pairFrom(raw) }
+            return true
+        }
+        // compartir → apex shell: se manda a la pc vinculada
+        if (i?.action == Intent.ACTION_SEND) {
+            if (prefs.guest || prefs.panic) return true
+            val copy = Intent(i); i.action = null
+            MAIN.post { shield.link.share(copy) }
+            return true
+        }
         // enlace apexshell://audit desde la cámara, un qr o un link
         if (i?.data?.scheme == "apexshell") {
             val raw = i.dataString ?: return false

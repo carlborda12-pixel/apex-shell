@@ -62,6 +62,8 @@ const Settings = (() => {
         h("div", { style: `width:34px;height:34px;border-radius:50%;background:${p.bg};border:2px solid ${p.primary};display:grid;place-items:center` }, h("div", { style: `width:12px;height:12px;border-radius:50%;background:${p.secondary}` })), h("div", { class: "t" }, p.label)))),
       label("actualizaciones"),
       updateCard(root),
+      label("vincular celular (apex shell)"),
+      await linkCard(root),
       label("vigilancia en tiempo real"),
       await watchCard(root),
       label("interfaz de windows"),
@@ -84,8 +86,35 @@ const Settings = (() => {
       label("privacidad"),
       h("div", { class: "card" }, h("div", { class: "s", style: "line-height:1.8" }, "· los países de las conexiones se calculan en la pc, con una base incluida en la app", h("br"), "· apex deck no manda datos a apextech ni a nadie: solo consulta los sitios que vos revisás, cloudflare (dns y velocidad), rdap (whois) y cisa (vulnerabilidades)", h("br"), "· los informes y el historial quedan en tu carpeta de usuario")),
       label("acerca de"),
-      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.6 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
+      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.7 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
         h("div", { class: "btns", style: "margin-top:10px" }, btn("salir de apex deck", "d", () => Apex.invoke("quit_app")))));
+  }
+  /** QR dibujado en un canvas (sin servicios externos: la clave nunca sale de la pc). */
+  function qrCanvas(text, px = 6) {
+    const q = qrcode(0, "M"); q.addData(text); q.make();
+    const n = q.getModuleCount(), m = 3, c = h("canvas", { width: (n + m * 2) * px, height: (n + m * 2) * px, style: "border-radius:12px;image-rendering:pixelated;max-width:100%" });
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#000";
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect((k + m) * px, (r + m) * px, px, px);
+    return c;
+  }
+  async function linkCard(root) {
+    let st = null; try { st = await Apex.invoke("link_status"); } catch { }
+    if (!st) return h("div", { class: "card s" }, "no disponible");
+    if (!st.enabled) return h("div", { class: "card row click", onclick: async () => { Apex.flash("activando… windows puede pedir permiso para el firewall"); try { await Apex.invoke("link_enable", { on: true }); } catch (e) { Apex.flash(String(e), true); } render(root); } },
+      h("div", { class: "ico c-ok" }, icon("plug")), h("div", { class: "grow" }, h("div", { class: "t" }, "activar vinculación con el celular"),
+        h("div", { class: "s" }, "abrir links, pasar texto y archivos, bloquear la pc y ver alertas desde apex shell. solo en tu red local, cifrado con una clave del qr")), h("span", { class: "tag c-mut" }, "apagado"));
+    const seen = st.last_seen ? `último uso ${Apex.fmtDate(st.last_seen)}${st.device ? " · " + st.device.toLowerCase() : ""}` : "todavía no se conectó ningún celular";
+    const send = h("input", { class: "field", placeholder: "link o texto para mandar al celular" });
+    return h("div", { class: "card" }, h("div", { class: "row", style: "gap:22px;align-items:flex-start;flex-wrap:wrap" },
+      h("div", { style: "background:#fff;border-radius:14px;padding:4px" }, qrCanvas(st.qr, 5)),
+      h("div", { class: "grow", style: "min-width:240px" },
+        h("div", { class: "t" }, "escaneá este qr con apex shell"), h("div", { class: "s", style: "margin-top:4px;line-height:1.7" }, "en el celular: escudo → pc vinculada → escanear", h("br"), `pc: ${st.ip}:${st.port} · ${st.running ? "escuchando" : "sin escuchar"}`, h("br"), seen,
+          h("br"), "la red de la pc tiene que estar como privada en windows"),
+        h("div", { class: "row", style: "gap:8px;margin-top:12px" }, h("div", { class: "grow" }, send),
+          btn("mandar", "t", async () => { const v = send.value.trim(); if (!v) return; await Apex.invoke("link_send", { kind: /^https?:\/\//.test(v) ? "link" : "text", value: v }); send.value = ""; Apex.flash("listo: el celular lo recibe al abrir pc vinculada"); })),
+        h("div", { class: "btns", style: "margin-top:12px" },
+          btn("clave nueva (desvincula)", "", async () => { await Apex.invoke("link_reset"); Apex.flash("clave nueva: escaneá el qr otra vez"); render(root); }),
+          btn("apagar", "d", async () => { await Apex.invoke("link_enable", { on: false }); render(root); })))));
   }
   async function watchCard(root) {
     const w = { startup: true, ports: true, usb: true, unsigned: true, allow: [], ...(await Apex.store.get("watch", {})) };
