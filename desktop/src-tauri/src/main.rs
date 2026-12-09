@@ -5,8 +5,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod net;
+mod notices;
 mod ps;
 mod shell;
+mod tray;
 
 use std::fs;
 use std::path::PathBuf;
@@ -15,7 +17,6 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-use tauri_plugin_notification::NotificationExt;
 
 // ---------------------------------------------------------------- comandos
 
@@ -44,9 +45,30 @@ async fn latency(n: u32) -> Result<Vec<u64>, String> {
     net::latency(n).await
 }
 
+/// Avisos de Apex: van al centro de notificaciones (y a Windows si el Explorador es la interfaz).
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
-    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+fn notify(app: AppHandle, title: String, body: String) {
+    notices::push(&app, "apex deck", &title, &body, "apex");
+}
+
+#[tauri::command]
+fn notices_list() -> Vec<notices::Notice> {
+    notices::list()
+}
+
+#[tauri::command]
+fn notices_clear(id: Option<u64>) {
+    notices::clear(id);
+}
+
+#[tauri::command]
+fn tray_items() -> Vec<tray::TrayItem> {
+    tray::items()
+}
+
+#[tauri::command]
+fn tray_click(key: String, button: String, x: i32, y: i32) -> Result<(), String> {
+    tray::click(&key, &button, x, y)
 }
 
 #[tauri::command]
@@ -176,8 +198,8 @@ async fn shell_desktop() {
 }
 
 #[tauri::command]
-fn shell_bar_panel(app: AppHandle, px: u32) {
-    shell::bar_panel(&app, px);
+fn shell_bar_panel(app: AppHandle, window: tauri::WebviewWindow, px: u32) {
+    shell::bar_panel(&app, window.label(), px);
 }
 
 #[tauri::command]
@@ -398,12 +420,12 @@ fn main() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
-                "bar" | "desk" => api.prevent_close(),
+                l if l.starts_with("bar") || l.starts_with("desk") => api.prevent_close(),
                 _ => {}
             },
             // el escritorio siempre queda atrás de todo
-            WindowEvent::Focused(true) if window.label() == "desk" => {
-                if let Some(w) = window.app_handle().get_webview_window("desk") {
+            WindowEvent::Focused(true) if window.label().starts_with("desk") => {
+                if let Some(w) = window.app_handle().get_webview_window(window.label()) {
                     shell::send_to_back(&w);
                 }
             }
@@ -412,7 +434,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             run_ps, http, speed_down, speed_up, latency, notify, pick_file, open_target, autostart, store_get, store_set, show_main,
             hide_launcher, launcher_toggle, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
-            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open
+            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open, notices_list, notices_clear, tray_items, tray_click
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar apex deck");

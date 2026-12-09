@@ -14,15 +14,16 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::windows::process::CommandExt;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+    CreateCompatibleDC, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDIBits, GetMonitorInfoW, GetObjectW, MonitorFromWindow, BITMAP, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
@@ -47,11 +48,11 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DestroyIcon, DispatchMessageW, EnumWindows, FindWindowW, GetClassLongPtrW, GetForegroundWindow, GetIconInfo, GetMessageW,
-    GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsZoomed,
     IsWindowVisible, PostMessageW, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, SetWindowsHookExW, ShowWindowAsync,
     SystemParametersInfoW, TranslateMessage, GCLP_HICON, GCLP_HICONSM, GWL_EXSTYLE, GW_OWNER, HICON, HWND_BOTTOM, ICONINFO,
     ICON_BIG, ICON_SMALL, ICON_SMALL2, KBDLLHOOKSTRUCT, MSG, SMTO_ABORTIFHUNG, SM_CXSCREEN, SM_CYSCREEN, SPIF_SENDCHANGE,
-    SPI_SETWORKAREA, SPI_GETMINIMIZEDMETRICS, SPI_SETMINIMIZEDMETRICS, MINIMIZEDMETRICS, MINIMIZEDMETRICS_ARRANGE, ARW_HIDE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SW_SHOWMINNOACTIVE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, WH_KEYBOARD_LL, WM_CLOSE,
+    SPI_SETWORKAREA, SPI_GETMINIMIZEDMETRICS, SPI_SETMINIMIZEDMETRICS, MINIMIZEDMETRICS, MINIMIZEDMETRICS_ARRANGE, ARW_HIDE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SW_SHOWMINNOACTIVE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOZORDER, WH_KEYBOARD_LL, WM_CLOSE,
     WM_GETICON, WM_KEYDOWN, WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
@@ -64,7 +65,6 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static OWN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 static LAST_FG: AtomicIsize = AtomicIsize::new(0);
-static PANEL: AtomicU32 = AtomicU32::new(0);
 static DESK_SHOWN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 static EXE: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
 
@@ -112,6 +112,7 @@ pub fn registered() -> bool {
 
 /// Vuelve a la interfaz normal de Windows: borra el cambio y abre el Explorador.
 pub fn restore_explorer() {
+    crate::tray::stop();
     unregister();
     full_work_area();
     if active() {
@@ -165,46 +166,142 @@ fn screen() -> (i32, i32) {
     unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
 }
 
-static WORK: Mutex<(i32, i32, i32)> = Mutex::new((0, 0, 0));
+#[derive(Clone, PartialEq, Debug)]
+pub struct Mon {
+    pub rect: RECT,
+    pub primary: bool,
+}
 
-/// Área de trabajo = pantalla menos la barra (arriba, como el panel de kali).
-fn set_work_area(top: i32, bottom: i32) {
-    let (w, _) = screen();
+unsafe extern "system" fn mon_cb(h: HMONITOR, _dc: HDC, _r: *mut RECT, l: LPARAM) -> BOOL {
+    let v = &mut *(l.0 as *mut Vec<Mon>);
+    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if GetMonitorInfoW(h, &mut mi).as_bool() {
+        v.push(Mon { rect: mi.rcMonitor, primary: mi.dwFlags & 1 != 0 });
+    }
+    BOOL(1)
+}
+
+/// Monitores conectados, el principal primero.
+pub fn monitors() -> Vec<Mon> {
+    let mut v: Vec<Mon> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(mon_cb), LPARAM(&mut v as *mut Vec<Mon> as isize));
+    }
+    v.sort_by_key(|m| (!m.primary, m.rect.left, m.rect.top));
+    if v.is_empty() {
+        let (w, h) = screen();
+        v.push(Mon { rect: RECT { left: 0, top: 0, right: w, bottom: h }, primary: true });
+    }
+    v
+}
+
+fn suffix(i: usize) -> String {
+    if i == 0 {
+        String::new()
+    } else {
+        format!("-{i}")
+    }
+}
+
+static WORK: Mutex<Vec<RECT>> = Mutex::new(Vec::new());
+
+/// Área de trabajo de cada monitor = monitor menos la barra (arriba, como el panel de kali).
+fn set_work_areas(rects: Vec<RECT>) {
     {
         // solo se avisa a Windows si cambió (abrir un menú de la barra no mueve las ventanas)
         let mut last = WORK.lock().unwrap();
-        if *last == (w, top, bottom) {
+        if *last == rects {
             return;
         }
-        *last = (w, top, bottom);
+        *last = rects.clone();
     }
-    let mut r = RECT { left: 0, top, right: w, bottom };
-    unsafe {
-        let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut RECT as *mut c_void), SPIF_SENDCHANGE);
+    for mut r in rects {
+        unsafe {
+            let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut RECT as *mut c_void), SPIF_SENDCHANGE);
+        }
     }
 }
 
 pub fn full_work_area() {
-    let (_, h) = screen();
-    set_work_area(0, h);
+    set_work_areas(monitors().into_iter().map(|m| m.rect).collect());
 }
 
-/// Acomoda barra (arriba, siempre visible) y escritorio (atrás de todo) al tamaño de la pantalla.
+static PANELS: Mutex<Vec<(String, u32)>> = Mutex::new(Vec::new());
+
+fn panel_of(label: &str) -> u32 {
+    PANELS.lock().unwrap().iter().find(|(l, _)| l == label).map(|(_, p)| *p).unwrap_or(0)
+}
+
+/// Crea (o cierra) la barra y el escritorio de cada monitor. No se llama desde comandos:
+/// crear ventanas desde el hilo principal dentro de un comando puede trabar todo en Windows.
+pub fn ensure_windows(app: &AppHandle) {
+    let mons = monitors();
+    for i in 1..mons.len() {
+        let s = suffix(i);
+        if app.get_webview_window(&format!("bar{s}")).is_none() {
+            if let Ok(w) = tauri::WebviewWindowBuilder::new(app, format!("bar{s}"), tauri::WebviewUrl::App(format!("bar.html?m={i}").into()))
+                .title("Apex barra")
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .shadow(false)
+                .focused(false)
+                .transparent(true)
+                .build()
+            {
+                remember_own(&w);
+            }
+        }
+        if app.get_webview_window(&format!("desk{s}")).is_none() {
+            if let Ok(w) = tauri::WebviewWindowBuilder::new(app, format!("desk{s}"), tauri::WebviewUrl::App(format!("desk.html?m={i}").into()))
+                .title("Apex escritorio")
+                .decorations(false)
+                .skip_taskbar(true)
+                .resizable(false)
+                .shadow(false)
+                .focused(false)
+                .background_color(tauri::window::Color(2, 8, 6, 255))
+                .build()
+            {
+                remember_own(&w);
+            }
+        }
+    }
+    // monitores que se desconectaron
+    for i in mons.len()..8 {
+        let s = suffix(i);
+        for l in [format!("bar{s}"), format!("desk{s}")] {
+            if let Some(w) = app.get_webview_window(&l) {
+                let _ = w.destroy();
+            }
+        }
+    }
+}
+
+/// Acomoda barra (arriba, siempre visible) y escritorio (atrás de todo) en cada monitor.
 pub fn layout(app: &AppHandle) {
-    let (w, h) = screen();
-    let scale = app.get_webview_window("bar").and_then(|b| b.scale_factor().ok()).unwrap_or(1.0);
-    let bh = (BAR_H * scale).round() as i32;
-    let extra = (PANEL.load(Ordering::Relaxed) as f64 * scale).round() as i32;
-    if let Some(b) = app.get_webview_window("bar") {
-        let _ = b.set_position(PhysicalPosition::new(0, 0));
-        let _ = b.set_size(PhysicalSize::new(w as u32, (bh + extra) as u32));
+    let mons = monitors();
+    let mut work = Vec::new();
+    for (i, m) in mons.iter().enumerate() {
+        let s = suffix(i);
+        let (x, y, w, h) = (m.rect.left, m.rect.top, m.rect.right - m.rect.left, m.rect.bottom - m.rect.top);
+        let bar = app.get_webview_window(&format!("bar{s}"));
+        let scale = bar.as_ref().and_then(|b| b.scale_factor().ok()).unwrap_or(1.0);
+        let bh = (BAR_H * scale).round() as i32;
+        let extra = (panel_of(&format!("bar{s}")) as f64 * scale).round() as i32;
+        if let Some(b) = bar {
+            let _ = b.set_position(PhysicalPosition::new(x, y));
+            let _ = b.set_size(PhysicalSize::new(w as u32, (bh + extra) as u32));
+        }
+        if let Some(d) = app.get_webview_window(&format!("desk{s}")) {
+            let _ = d.set_position(PhysicalPosition::new(x, y + bh));
+            let _ = d.set_size(PhysicalSize::new(w as u32, (h - bh) as u32));
+            send_to_back(&d);
+        }
+        work.push(RECT { left: m.rect.left, top: m.rect.top + bh, right: m.rect.right, bottom: m.rect.bottom });
     }
-    if let Some(d) = app.get_webview_window("desk") {
-        let _ = d.set_position(PhysicalPosition::new(0, bh));
-        let _ = d.set_size(PhysicalSize::new(w as u32, (h - bh) as u32));
-        send_to_back(&d);
-    }
-    set_work_area(bh, h);
+    set_work_areas(work);
 }
 
 pub fn send_to_back(w: &tauri::WebviewWindow) {
@@ -216,8 +313,12 @@ pub fn send_to_back(w: &tauri::WebviewWindow) {
 }
 
 /// La barra crece hacia abajo para mostrar un menú (apagado, ventana) y después vuelve.
-pub fn bar_panel(app: &AppHandle, px: u32) {
-    PANEL.store(px.min(640), Ordering::Relaxed);
+pub fn bar_panel(app: &AppHandle, label: &str, px: u32) {
+    {
+        let mut p = PANELS.lock().unwrap();
+        p.retain(|(l, _)| l != label);
+        p.push((label.to_string(), px.min(640)));
+    }
     layout(app);
 }
 
@@ -367,19 +468,20 @@ pub fn toggle_desktop() {
 pub fn start_watch(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last: Vec<Task> = Vec::new();
-        let mut scr = screen();
+        let mut mons = monitors();
         loop {
             let t = tasks();
             if t != last {
-                let _ = app.emit_to("bar", "tasks", &t);
+                let _ = app.emit_filter("tasks", &t, |tg| matches!(tg, tauri::EventTarget::WebviewWindow { label } if label.starts_with("bar")));
                 if !t.is_empty() {
                     DESK_SHOWN.lock().unwrap().retain(|h| t.iter().any(|x| x.hwnd == *h && x.min));
                 }
                 last = t;
             }
-            let s = screen();
-            if s != scr {
-                scr = s;
+            let m = monitors();
+            if m != mons {
+                mons = m;
+                ensure_windows(&app);
                 layout(&app);
             }
             std::thread::sleep(Duration::from_millis(450));
@@ -389,7 +491,7 @@ pub fn start_watch(app: AppHandle) {
 
 // ---------------------------------------------------------------- íconos
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Icon {
     pub w: i32,
     pub h: i32,
@@ -449,6 +551,10 @@ unsafe fn hicon_rgba(hi: HICON) -> Option<Icon> {
         let _ = DeleteObject(ii.hbmMask.into());
     }
     res
+}
+
+pub unsafe fn hicon_rgba_pub(hi: HICON) -> Option<Icon> {
+    hicon_rgba(hi)
 }
 
 /// Ícono de una ventana (o de su programa), en píxeles RGBA. La barra lo guarda en caché.
@@ -693,6 +799,79 @@ pub fn power(action: &str) -> Result<(), String> {
     }
 }
 
+// ---------------------------------------------------------------- acomodar ventanas (Win+flechas)
+
+fn work_of(h: HWND) -> Option<RECT> {
+    unsafe {
+        let mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        GetMonitorInfoW(mon, &mut mi).as_bool().then_some(mi.rcWork)
+    }
+}
+
+/// Windows 10/11 dibuja un borde invisible alrededor de las ventanas: se compensa para que queden pegadas.
+fn place(h: HWND, r: RECT) {
+    unsafe {
+        let mut wr = RECT::default();
+        let mut fr = RECT::default();
+        let _ = GetWindowRect(h, &mut wr);
+        let ok = DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut fr as *mut RECT as *mut c_void, std::mem::size_of::<RECT>() as u32).is_ok();
+        let (l, t, rr, b) = if ok { (fr.left - wr.left, fr.top - wr.top, wr.right - fr.right, wr.bottom - fr.bottom) } else { (0, 0, 0, 0) };
+        if IsZoomed(h).as_bool() {
+            let _ = ShowWindowAsync(h, SW_RESTORE);
+        }
+        let _ = SetWindowPos(h, None, r.left - l, r.top - t, (r.right - r.left) + l + rr, (r.bottom - r.top) + t + b, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+}
+
+pub fn snap(dir: u32, shift: bool) {
+    let h = unsafe { GetForegroundWindow() };
+    if h.is_invalid() || OWN.lock().unwrap().contains(&(h.0 as isize)) {
+        return;
+    }
+    let Some(w) = work_of(h) else { return };
+    let half = (w.right - w.left) / 2;
+    unsafe {
+        match (dir, shift) {
+            (0x25, false) => place(h, RECT { right: w.left + half, ..w }),
+            (0x27, false) => place(h, RECT { left: w.left + half, ..w }),
+            (0x26, false) => {
+                let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+            }
+            (0x28, false) => {
+                let _ = ShowWindowAsync(h, if IsZoomed(h).as_bool() { SW_RESTORE } else { SW_MINIMIZE });
+            }
+            // Win+Shift+←/→: pasar la ventana al otro monitor
+            (0x25 | 0x27, true) => {
+                let mons = monitors();
+                if mons.len() < 2 {
+                    return;
+                }
+                let mut cur = RECT::default();
+                let _ = GetWindowRect(h, &mut cur);
+                let cx = (cur.left + cur.right) / 2;
+                let idx = mons.iter().position(|m| cx >= m.rect.left && cx < m.rect.right).unwrap_or(0);
+                let mut order: Vec<usize> = (0..mons.len()).collect();
+                order.sort_by_key(|&i| mons[i].rect.left);
+                let pos = order.iter().position(|&i| i == idx).unwrap_or(0);
+                let next = if dir == 0x27 { order[(pos + 1) % order.len()] } else { order[(pos + order.len() - 1) % order.len()] };
+                let (a, b) = (&mons[idx].rect, &mons[next].rect);
+                let zoomed = IsZoomed(h).as_bool();
+                if zoomed {
+                    let _ = ShowWindowAsync(h, SW_RESTORE);
+                }
+                let nl = b.left + (cur.left - a.left).clamp(0, (b.right - b.left - 100).max(0));
+                let nt = b.top + (cur.top - a.top).clamp(0, (b.bottom - b.top - 100).max(0));
+                let _ = SetWindowPos(h, None, nl, nt, cur.right - cur.left, cur.bottom - cur.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                if zoomed {
+                    let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 // ---------------------------------------------------------------- tecla Windows
 
 static WIN_DOWN: AtomicBool = AtomicBool::new(false);
@@ -719,18 +898,36 @@ unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     }
                 }
             }
-        } else if down && WIN_DOWN.load(Ordering::Relaxed) {
-            WIN_ALONE.store(false, Ordering::Relaxed);
-            match vk {
+        } else if WIN_DOWN.load(Ordering::Relaxed) {
+            if down {
+                WIN_ALONE.store(false, Ordering::Relaxed);
+            }
+            let shift = (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;
+            let mine = match vk {
                 0x44 => {
-                    std::thread::spawn(toggle_desktop);
+                    if down {
+                        std::thread::spawn(toggle_desktop);
+                    }
+                    true
                 } // Win+D
                 0x45 => {
-                    std::thread::spawn(|| {
-                        let _ = open_sys("files");
-                    });
+                    if down {
+                        std::thread::spawn(|| {
+                            let _ = open_sys("files");
+                        });
+                    }
+                    true
                 } // Win+E
-                _ => {}
+                0x25..=0x28 => {
+                    if down {
+                        std::thread::spawn(move || snap(vk, shift));
+                    }
+                    true
+                } // Win+flechas
+                _ => false,
+            };
+            if mine {
+                return LRESULT(1);
             }
         }
     }
@@ -802,7 +999,9 @@ pub fn start(app: &AppHandle) {
         set_shell_window(&d);
     }
     start_key_hook();
+    ensure_windows(app);
     layout(app);
+    crate::tray::start(app);
     start_watch(app.clone());
     // los programas que arrancan con Windows los lanza el Explorador; sin él, los lanzamos nosotros
     let marker = app.path().app_data_dir().ok().map(|d| d.join("inicio-sesion.txt"));
