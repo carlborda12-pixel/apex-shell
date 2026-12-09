@@ -6,12 +6,13 @@
 
 mod net;
 mod ps;
+mod shell;
 
 use std::fs;
 use std::path::PathBuf;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
@@ -53,22 +54,23 @@ async fn pick_file(app: AppHandle) -> Option<String> {
     app.dialog().file().blocking_pick_file().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().to_string())
 }
 
-/// Abre una app del menú inicio, una página de ajustes de windows o un link web.
+/// Abre una app del menú inicio, una página de ajustes de windows, un link web o un acceso del sistema.
+/// Usa el shell de Windows directamente, así funciona también sin el Explorador.
 #[tauri::command]
 fn open_target(kind: String, target: String) -> Result<(), String> {
-    let arg = match kind.as_str() {
-        "app" => format!("shell:AppsFolder\\{target}"),
+    match kind.as_str() {
+        "app" => shell::open_app(&target),
+        "sys" => shell::open_sys(&target),
         "uri" => {
             let t = target.to_ascii_lowercase();
             let ok = ["https://", "http://", "ms-settings:", "windowsdefender:", "ms-availablenetworks:"].iter().any(|p| t.starts_with(p));
             if !ok {
                 return Err("destino no permitido".into());
             }
-            target
+            shell::shell_open(&target, "")
         }
-        _ => return Err("tipo desconocido".into()),
-    };
-    std::process::Command::new("explorer.exe").arg(arg).spawn().map(|_| ()).map_err(|e| e.to_string())
+        _ => Err("tipo desconocido".into()),
+    }
 }
 
 /// Arranque con windows: usa la ruta real del ejecutable.
@@ -122,14 +124,103 @@ fn hide_launcher(app: AppHandle) {
     }
 }
 
+/// Salir. En modo interfaz, salir siempre devuelve el Explorador de Windows.
 #[tauri::command]
 fn quit_app(app: AppHandle) {
+    if shell::active() {
+        shell::restore_explorer();
+    }
     app.exit(0);
+}
+
+// ---------------------------------------------------------------- modo interfaz
+
+#[tauri::command]
+fn shell_tasks() -> Vec<shell::Task> {
+    shell::tasks()
+}
+
+#[tauri::command]
+async fn shell_icon(hwnd: isize, exe: String) -> Option<shell::Icon> {
+    tauri::async_runtime::spawn_blocking(move || shell::icon(hwnd, &exe)).await.ok().flatten()
+}
+
+#[tauri::command]
+fn shell_window(action: String, hwnd: isize) {
+    match action.as_str() {
+        "activate" => shell::activate(hwnd),
+        "minimize" => shell::minimize(hwnd),
+        "close" => shell::close(hwnd),
+        _ => {}
+    }
+}
+
+#[tauri::command]
+fn shell_desktop() {
+    shell::toggle_desktop();
+}
+
+#[tauri::command]
+fn shell_bar_panel(app: AppHandle, px: u32) {
+    shell::bar_panel(&app, px);
+}
+
+#[tauri::command]
+async fn shell_sys() -> Result<shell::Sys, String> {
+    tauri::async_runtime::spawn_blocking(shell::sys).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn shell_volume(vol: Option<i32>, mute: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || shell::set_volume(vol, mute)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn shell_power(action: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || shell::power(&action)).await.map_err(|e| e.to_string())?
+}
+
+#[derive(serde::Serialize)]
+struct ShellStatus {
+    active: bool,
+    registered: bool,
+}
+
+#[tauri::command]
+async fn shell_status() -> ShellStatus {
+    let registered = tauri::async_runtime::spawn_blocking(shell::registered).await.unwrap_or(false);
+    ShellStatus { active: shell::active(), registered }
+}
+
+/// now = true: cambia ya (cierra el Explorador); false: desde el próximo inicio de sesión.
+#[tauri::command]
+fn shell_enable(app: AppHandle, now: bool) -> Result<(), String> {
+    if now {
+        shell::switch_now(&app)
+    } else {
+        shell::register()
+    }
+}
+
+#[tauri::command]
+fn shell_disable(app: AppHandle) {
+    if shell::active() {
+        shell::restore_explorer();
+        app.exit(0);
+    } else {
+        shell::unregister();
+    }
+}
+
+/// Conexiones de red leídas directo de Windows (sin abrir PowerShell).
+#[tauri::command]
+async fn net_conns() -> Result<Vec<shell::Conn>, String> {
+    tauri::async_runtime::spawn_blocking(shell::conns).await.map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------- ventanas
 
-fn toggle_launcher(app: &AppHandle) {
+pub(crate) fn toggle_launcher(app: &AppHandle) {
     if let Some(l) = app.get_webview_window("launcher") {
         if l.is_visible().unwrap_or(false) {
             let _ = l.hide();
@@ -143,23 +234,46 @@ fn toggle_launcher(app: &AppHandle) {
 }
 
 fn main() {
+    shell::install_panic_guard();
+    // modo interfaz: Windows arranca Apex en lugar del Explorador
+    let mut shell_mode = std::env::args().any(|a| a == "--shell");
+    if shell_mode && shell::shift_held() {
+        // Shift al iniciar sesión: volver al Windows de siempre
+        shell::restore_explorer();
+        return;
+    }
+    if shell_mode && shell::explorer_running() {
+        shell_mode = false;
+    }
+
     let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app.clone(), None)))
+    let rescue = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyE);
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|a| a == "--shell") {
+                show_main(app.clone(), None)
+            }
+        }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
-                    if shortcut == &alt_space && event.state() == ShortcutState::Pressed {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    if shortcut == &alt_space {
                         toggle_launcher(app);
+                    } else if shortcut == &rescue && shell::active() {
+                        shell::restore_explorer();
+                        app.exit(0);
                     }
                 })
                 .build(),
         )
         .setup(move |app| {
-            // lanzador: ventana chica sin bordes, siempre arriba, oculta hasta Alt+Espacio
-            WebviewWindowBuilder::new(app, "launcher", WebviewUrl::App("launcher.html".into()))
+            // lanzador: ventana chica sin bordes, siempre arriba, oculta hasta Alt+Espacio (o la tecla Windows)
+            let launcher = WebviewWindowBuilder::new(app, "launcher", WebviewUrl::App("launcher.html".into()))
                 .title("Apex")
                 .inner_size(680.0, 460.0)
                 .decorations(false)
@@ -173,7 +287,39 @@ fn main() {
                 eprintln!("no se pudo registrar Alt+Espacio: {e}");
             }
 
-            // bandeja del sistema
+            if shell_mode {
+                let _ = app.global_shortcut().register(rescue);
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+                let desk = WebviewWindowBuilder::new(app, "desk", WebviewUrl::App("desk.html".into()))
+                    .title("Apex escritorio")
+                    .decorations(false)
+                    .skip_taskbar(true)
+                    .resizable(false)
+                    .shadow(false)
+                    .focused(false)
+                    .background_color(tauri::window::Color(2, 8, 6, 255))
+                    .build()?;
+                let bar = WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
+                    .title("Apex barra")
+                    .inner_size(1200.0, shell::BAR_H)
+                    .decorations(false)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .resizable(false)
+                    .shadow(false)
+                    .focused(false)
+                    .transparent(true)
+                    .build()?;
+                for w in [&launcher, &desk, &bar] {
+                    shell::remember_own(w);
+                }
+                shell::start(app.handle());
+                return Ok(());
+            }
+
+            // bandeja del sistema (solo con el Explorador: sin él no hay bandeja)
             let open = MenuItem::with_id(app, "open", "Abrir Apex Deck", true, None::<&str>)?;
             let launch = MenuItem::with_id(app, "launcher", "Lanzador (Alt+Espacio)", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
@@ -203,19 +349,36 @@ fn main() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // cerrar la ventana principal la manda a la bandeja (el monitor sigue andando)
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
+        .on_window_event(|window, event| match event {
+            // cerrar la ventana principal la manda a la bandeja (o a la barra); barra y escritorio no se cierran
+            WindowEvent::CloseRequested { api, .. } => match window.label() {
+                "main" => {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+                "bar" | "desk" => api.prevent_close(),
+                _ => {}
+            },
+            // el escritorio siempre queda atrás de todo
+            WindowEvent::Focused(true) if window.label() == "desk" => {
+                if let Some(w) = window.app_handle().get_webview_window("desk") {
+                    shell::send_to_back(&w);
+                }
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             run_ps, http, speed_down, speed_up, latency, notify, pick_file, open_target, autostart, store_get, store_set, show_main,
-            hide_launcher, quit_app
+            hide_launcher, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
+            shell_power, shell_status, shell_enable, shell_disable, net_conns
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("no se pudo iniciar apex deck");
+    app.run(|_app, event| {
+        if let RunEvent::Exit = event {
+            if shell::active() {
+                shell::full_work_area();
+            }
+        }
+    });
 }

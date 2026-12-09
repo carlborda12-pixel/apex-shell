@@ -1,0 +1,725 @@
+//! Modo interfaz: Apex Deck reemplaza al Explorador de Windows.
+//! Barra de tareas, escritorio y menú inicio propios, sin animaciones de fondo.
+//!
+//! Red de seguridad (nunca te deja con la pantalla vacía):
+//! - mantener Shift al iniciar sesión vuelve al Explorador;
+//! - Ctrl+Alt+Shift+E vuelve al Explorador en cualquier momento;
+//! - si Apex se cierra por un error, se restaura el Explorador solo;
+//! - desinstalar Apex Deck borra el cambio del registro.
+#![allow(non_snake_case, clippy::missing_safety_doc)]
+
+use base64::Engine;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::ffi::c_void;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::os::windows::process::CommandExt;
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
+use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::Graphics::Gdi::{
+    CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+};
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::Win32::NetworkManagement::IpHelper::{
+    GetExtendedTcpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCP6TABLE_OWNER_PID, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID,
+    TCP_TABLE_OWNER_PID_CONNECTIONS,
+};
+use windows::Win32::Networking::NetworkListManager::{
+    INetworkListManager, NetworkListManager, NLM_CONNECTIVITY_IPV4_INTERNET, NLM_CONNECTIVITY_IPV6_INTERNET,
+};
+use windows::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN, VK_SHIFT};
+use windows::Win32::UI::Shell::{SHGetFileInfoW, ShellExecuteW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, DestroyIcon, DispatchMessageW, EnumWindows, GetClassLongPtrW, GetForegroundWindow, GetIconInfo, GetMessageW,
+    GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, PostMessageW, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, SetWindowsHookExW, ShowWindow,
+    SystemParametersInfoW, TranslateMessage, GCLP_HICON, GCLP_HICONSM, GWL_EXSTYLE, GW_OWNER, HICON, HWND_BOTTOM, ICONINFO,
+    ICON_BIG, ICON_SMALL, ICON_SMALL2, KBDLLHOOKSTRUCT, MSG, SMTO_ABORTIFHUNG, SM_CXSCREEN, SM_CYSCREEN, SPIF_SENDCHANGE,
+    SPI_SETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, WH_KEYBOARD_LL, WM_CLOSE,
+    WM_GETICON, WM_KEYDOWN, WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+};
+
+/// Alto de la barra en píxeles lógicos.
+pub const BAR_H: f64 = 44.0;
+const NO_WINDOW: u32 = 0x0800_0000;
+const WINLOGON: &str = r"HKCU\Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static OWN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+static LAST_FG: AtomicIsize = AtomicIsize::new(0);
+static PANEL: AtomicU32 = AtomicU32::new(0);
+static DESK_SHOWN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+static EXE: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
+
+pub fn active() -> bool {
+    ACTIVE.load(Ordering::Relaxed)
+}
+
+fn hwnd(h: isize) -> HWND {
+    HWND(h as *mut c_void)
+}
+
+fn wide(s: &str) -> HSTRING {
+    HSTRING::from(s)
+}
+
+// ---------------------------------------------------------------- registro y red de seguridad
+
+fn reg(args: &[&str]) -> bool {
+    std::process::Command::new("reg.exe").args(args).creation_flags(NO_WINDOW).output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// Apex queda como interfaz desde el próximo inicio de sesión (solo para este usuario).
+pub fn register() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().to_string();
+    let val = format!("\"{exe}\" --shell");
+    if reg(&["add", WINLOGON, "/v", "Shell", "/t", "REG_SZ", "/d", &val, "/f"]) {
+        Ok(())
+    } else {
+        Err("no se pudo escribir el registro".into())
+    }
+}
+
+pub fn unregister() {
+    reg(&["delete", WINLOGON, "/v", "Shell", "/f"]);
+}
+
+pub fn registered() -> bool {
+    std::process::Command::new("reg.exe")
+        .args(["query", WINLOGON, "/v", "Shell"])
+        .creation_flags(NO_WINDOW)
+        .output()
+        .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("--shell"))
+        .unwrap_or(false)
+}
+
+/// Vuelve a la interfaz normal de Windows: borra el cambio y abre el Explorador.
+pub fn restore_explorer() {
+    unregister();
+    full_work_area();
+    let _ = std::process::Command::new("explorer.exe").spawn();
+}
+
+/// Ante cualquier error grave, el Explorador vuelve solo.
+pub fn install_panic_guard() {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if active() {
+            restore_explorer();
+        }
+        prev(info);
+    }));
+}
+
+/// Shift apretado al iniciar sesión = arrancar con el Explorador de siempre.
+pub fn shift_held() -> bool {
+    unsafe { (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0 }
+}
+
+pub fn explorer_running() -> bool {
+    std::process::Command::new("tasklist.exe")
+        .args(["/fi", "imagename eq explorer.exe", "/fo", "csv", "/nh"])
+        .creation_flags(NO_WINDOW)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("explorer.exe"))
+        .unwrap_or(false)
+}
+
+/// Probar ya, sin cerrar sesión: cierra el Explorador y reinicia Apex como interfaz.
+pub fn switch_now(app: &AppHandle) -> Result<(), String> {
+    register()?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let _ = std::process::Command::new("taskkill.exe").args(["/f", "/im", "explorer.exe"]).creation_flags(NO_WINDOW).output();
+    // la instancia nueva arranca cuando esta ya cerró (una sola instancia a la vez)
+    let line = format!("/c ping -n 3 127.0.0.1 >nul & start \"\" \"{}\" --shell", exe.to_string_lossy());
+    std::process::Command::new("cmd.exe").raw_arg(line).creation_flags(NO_WINDOW).spawn().map_err(|e| e.to_string())?;
+    app.exit(0);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- pantalla y área de trabajo
+
+fn screen() -> (i32, i32) {
+    unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
+}
+
+fn set_work_area(bottom: i32) {
+    let (w, _) = screen();
+    let mut r = RECT { left: 0, top: 0, right: w, bottom };
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut RECT as *mut c_void), SPIF_SENDCHANGE);
+    }
+}
+
+pub fn full_work_area() {
+    let (_, h) = screen();
+    set_work_area(h);
+}
+
+/// Acomoda barra (abajo, siempre arriba) y escritorio (atrás de todo) al tamaño de la pantalla.
+pub fn layout(app: &AppHandle) {
+    let (w, h) = screen();
+    let scale = app.get_webview_window("bar").and_then(|b| b.scale_factor().ok()).unwrap_or(1.0);
+    let bh = (BAR_H * scale).round() as i32;
+    let extra = (PANEL.load(Ordering::Relaxed) as f64 * scale).round() as i32;
+    if let Some(b) = app.get_webview_window("bar") {
+        let _ = b.set_size(PhysicalSize::new(w as u32, (bh + extra) as u32));
+        let _ = b.set_position(PhysicalPosition::new(0, h - bh - extra));
+    }
+    if let Some(d) = app.get_webview_window("desk") {
+        let _ = d.set_position(PhysicalPosition::new(0, 0));
+        let _ = d.set_size(PhysicalSize::new(w as u32, (h - bh) as u32));
+        send_to_back(&d);
+    }
+    set_work_area(h - bh);
+}
+
+pub fn send_to_back(w: &tauri::WebviewWindow) {
+    if let Ok(h) = w.hwnd() {
+        unsafe {
+            let _ = SetWindowPos(hwnd(h.0 as isize), Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+}
+
+/// La barra crece hacia arriba para mostrar un menú (apagado, ventana) y después vuelve.
+pub fn bar_panel(app: &AppHandle, px: u32) {
+    PANEL.store(px.min(480), Ordering::Relaxed);
+    layout(app);
+}
+
+pub fn remember_own(w: &tauri::WebviewWindow) {
+    if let Ok(h) = w.hwnd() {
+        OWN.lock().unwrap().push(h.0 as isize);
+    }
+}
+
+// ---------------------------------------------------------------- ventanas abiertas
+
+#[derive(Serialize, Clone, PartialEq)]
+pub struct Task {
+    pub hwnd: isize,
+    pub title: String,
+    pub exe: String,
+    pub active: bool,
+    pub min: bool,
+}
+
+unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> BOOL {
+    let v = &mut *(l.0 as *mut Vec<isize>);
+    v.push(h.0 as isize);
+    BOOL(1)
+}
+
+fn exe_of(pid: u32) -> String {
+    let mut g = EXE.lock().unwrap();
+    let map = g.get_or_insert_with(HashMap::new);
+    if let Some(p) = map.get(&pid) {
+        return p.clone();
+    }
+    let path = unsafe {
+        match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            Ok(hp) => {
+                let mut buf = [0u16; 1024];
+                let mut n = buf.len() as u32;
+                let ok = QueryFullProcessImageNameW(hp, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n).is_ok();
+                let _ = CloseHandle(hp);
+                if ok {
+                    String::from_utf16_lossy(&buf[..n as usize])
+                } else {
+                    String::new()
+                }
+            }
+            Err(_) => String::new(),
+        }
+    };
+    if map.len() > 400 {
+        map.clear();
+    }
+    map.insert(pid, path.clone());
+    path
+}
+
+fn is_task(h: HWND, own: &[isize]) -> bool {
+    unsafe {
+        if !IsWindowVisible(h).as_bool() || own.contains(&(h.0 as isize)) {
+            return false;
+        }
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32;
+        let owned = GetWindow(h, GW_OWNER).map(|o| !o.is_invalid()).unwrap_or(false);
+        if ex & WS_EX_APPWINDOW.0 == 0 && (owned || ex & WS_EX_TOOLWINDOW.0 != 0 || ex & WS_EX_NOACTIVATE.0 != 0) {
+            return false;
+        }
+        let mut cloaked: u32 = 0;
+        if DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut c_void, 4).is_ok() && cloaked != 0 {
+            return false;
+        }
+        GetWindowTextLengthW(h) > 0
+    }
+}
+
+pub fn tasks() -> Vec<Task> {
+    let mut hs: Vec<isize> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut hs as *mut Vec<isize> as isize));
+    }
+    let own = OWN.lock().unwrap().clone();
+    let fg = unsafe { GetForegroundWindow() }.0 as isize;
+    if fg != 0 && !own.contains(&fg) {
+        LAST_FG.store(fg, Ordering::Relaxed);
+    }
+    let last = LAST_FG.load(Ordering::Relaxed);
+    hs.into_iter()
+        .filter(|h| is_task(hwnd(*h), &own))
+        .map(|h| unsafe {
+            let hw = hwnd(h);
+            let n = GetWindowTextLengthW(hw).max(0) as usize;
+            let mut buf = vec![0u16; n + 1];
+            let got = GetWindowTextW(hw, &mut buf).max(0) as usize;
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hw, Some(&mut pid));
+            Task { hwnd: h, title: String::from_utf16_lossy(&buf[..got]), exe: exe_of(pid), active: h == last, min: IsIconic(hw).as_bool() }
+        })
+        .collect()
+}
+
+/// Clic en la barra: trae la ventana, o la minimiza si ya estaba adelante.
+pub fn activate(h: isize) {
+    let hw = hwnd(h);
+    unsafe {
+        let min = IsIconic(hw).as_bool();
+        if LAST_FG.load(Ordering::Relaxed) == h && !min {
+            let _ = ShowWindow(hw, SW_MINIMIZE);
+            LAST_FG.store(0, Ordering::Relaxed);
+            return;
+        }
+        if min {
+            let _ = ShowWindow(hw, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(hw);
+    }
+    LAST_FG.store(h, Ordering::Relaxed);
+}
+
+pub fn minimize(h: isize) {
+    unsafe {
+        let _ = ShowWindow(hwnd(h), SW_MINIMIZE);
+    }
+}
+
+pub fn close(h: isize) {
+    unsafe {
+        let _ = PostMessageW(Some(hwnd(h)), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+}
+
+/// Win+D: minimiza todo; la segunda vez devuelve lo que estaba abierto.
+pub fn toggle_desktop() {
+    let mut shown = DESK_SHOWN.lock().unwrap();
+    if shown.is_empty() {
+        for t in tasks().into_iter().filter(|t| !t.min) {
+            minimize(t.hwnd);
+            shown.push(t.hwnd);
+        }
+    } else {
+        for h in shown.drain(..).rev() {
+            unsafe {
+                let _ = ShowWindow(hwnd(h), SW_RESTORE);
+            }
+        }
+    }
+}
+
+/// Revisa las ventanas abiertas ~2 veces por segundo y avisa a la barra solo si algo cambió.
+pub fn start_watch(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut last: Vec<Task> = Vec::new();
+        let mut scr = screen();
+        loop {
+            let t = tasks();
+            if t != last {
+                let _ = app.emit_to("bar", "tasks", &t);
+                if !t.is_empty() {
+                    DESK_SHOWN.lock().unwrap().retain(|h| t.iter().any(|x| x.hwnd == *h && x.min));
+                }
+                last = t;
+            }
+            let s = screen();
+            if s != scr {
+                scr = s;
+                layout(&app);
+            }
+            std::thread::sleep(Duration::from_millis(450));
+        }
+    });
+}
+
+// ---------------------------------------------------------------- íconos
+
+#[derive(Serialize)]
+pub struct Icon {
+    pub w: i32,
+    pub h: i32,
+    pub rgba: String,
+}
+
+unsafe fn hicon_rgba(hi: HICON) -> Option<Icon> {
+    let mut ii = ICONINFO::default();
+    GetIconInfo(hi, &mut ii).ok()?;
+    let res = (|| unsafe {
+        if ii.hbmColor.is_invalid() {
+            return None;
+        }
+        let mut bm = BITMAP::default();
+        if GetObjectW(ii.hbmColor.into(), std::mem::size_of::<BITMAP>() as i32, Some(&mut bm as *mut BITMAP as *mut c_void)) == 0 {
+            return None;
+        }
+        let (w, h) = (bm.bmWidth, bm.bmHeight);
+        if w <= 0 || h <= 0 || w > 256 || h > 256 {
+            return None;
+        }
+        let dc = CreateCompatibleDC(None);
+        let mut bi = BITMAPINFO::default();
+        bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bi.bmiHeader.biWidth = w;
+        bi.bmiHeader.biHeight = -h;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB.0;
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        let mut ok = GetDIBits(dc, ii.hbmColor, 0, h as u32, Some(px.as_mut_ptr() as *mut c_void), &mut bi, DIB_RGB_COLORS) != 0;
+        if ok && px.chunks(4).all(|p| p[3] == 0) && !ii.hbmMask.is_invalid() {
+            // ícono viejo sin transparencia: se usa la máscara
+            let mut m = vec![0u8; px.len()];
+            let mut bi2 = bi;
+            if GetDIBits(dc, ii.hbmMask, 0, h as u32, Some(m.as_mut_ptr() as *mut c_void), &mut bi2, DIB_RGB_COLORS) != 0 {
+                for (p, q) in px.chunks_mut(4).zip(m.chunks(4)) {
+                    p[3] = if q[0] == 0 { 255 } else { 0 };
+                }
+            } else {
+                ok = false;
+            }
+        }
+        let _ = DeleteDC(dc);
+        if !ok {
+            return None;
+        }
+        for p in px.chunks_mut(4) {
+            p.swap(0, 2);
+        }
+        Some(Icon { w, h, rgba: base64::engine::general_purpose::STANDARD.encode(&px) })
+    })();
+    if !ii.hbmColor.is_invalid() {
+        let _ = DeleteObject(ii.hbmColor.into());
+    }
+    if !ii.hbmMask.is_invalid() {
+        let _ = DeleteObject(ii.hbmMask.into());
+    }
+    res
+}
+
+/// Ícono de una ventana (o de su programa), en píxeles RGBA. La barra lo guarda en caché.
+pub fn icon(h: isize, exe: &str) -> Option<Icon> {
+    unsafe {
+        let hw = hwnd(h);
+        let mut r: usize = 0;
+        for kind in [ICON_BIG, ICON_SMALL2, ICON_SMALL] {
+            let _ = SendMessageTimeoutW(hw, WM_GETICON, WPARAM(kind as usize), LPARAM(0), SMTO_ABORTIFHUNG, 60, Some(&mut r));
+            if r != 0 {
+                break;
+            }
+        }
+        if r == 0 {
+            r = GetClassLongPtrW(hw, GCLP_HICON);
+        }
+        if r == 0 {
+            r = GetClassLongPtrW(hw, GCLP_HICONSM);
+        }
+        if r != 0 {
+            if let Some(i) = hicon_rgba(HICON(r as *mut c_void)) {
+                return Some(i);
+            }
+        }
+        if !exe.is_empty() {
+            let mut fi = SHFILEINFOW::default();
+            let p = wide(exe);
+            let got = SHGetFileInfoW(&p, FILE_FLAGS_AND_ATTRIBUTES(0), Some(&mut fi), std::mem::size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
+            if got != 0 && !fi.hIcon.is_invalid() {
+                let out = hicon_rgba(fi.hIcon);
+                let _ = DestroyIcon(fi.hIcon);
+                return out;
+            }
+        }
+        None
+    }
+}
+
+// ---------------------------------------------------------------- abrir cosas
+
+/// Abre algo con el shell de Windows (funciona aunque el Explorador no esté corriendo).
+pub fn shell_open(file: &str, params: &str) -> Result<(), String> {
+    let f = wide(file);
+    let p = wide(params);
+    let r = unsafe {
+        ShellExecuteW(None, &wide("open"), &f, if params.is_empty() { PCWSTR::null() } else { PCWSTR(p.as_ptr()) }, PCWSTR::null(), SW_SHOWNORMAL)
+    };
+    if r.0 as isize > 32 {
+        Ok(())
+    } else {
+        Err(format!("no se pudo abrir ({})", r.0 as isize))
+    }
+}
+
+pub fn open_app(id: &str) -> Result<(), String> {
+    shell_open(&format!("shell:AppsFolder\\{id}"), "")
+}
+
+/// Accesos del sistema que el lanzador puede abrir (lista fija).
+pub fn open_sys(name: &str) -> Result<(), String> {
+    match name {
+        "files" => {
+            let home = std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".into());
+            shell_open("explorer.exe", &home)
+        }
+        "taskmgr" => shell_open("taskmgr.exe", ""),
+        "terminal" => shell_open("wt.exe", "").or_else(|_| shell_open("cmd.exe", "")),
+        "control" => shell_open("control.exe", ""),
+        _ => Err("acceso desconocido".into()),
+    }
+}
+
+pub fn power(action: &str) -> Result<(), String> {
+    let run = |args: &[&str]| {
+        std::process::Command::new("shutdown.exe").args(args).creation_flags(NO_WINDOW).spawn().map(|_| ()).map_err(|e| e.to_string())
+    };
+    match action {
+        "shutdown" => run(&["/s", "/t", "0"]),
+        "restart" => run(&["/r", "/t", "0"]),
+        "logoff" => run(&["/l"]),
+        "lock" => crate::ps::run("lock", &[]).map(|_| ()),
+        "sleep" => crate::ps::run("sleep", &[]).map(|_| ()),
+        _ => Err("acción desconocida".into()),
+    }
+}
+
+// ---------------------------------------------------------------- tecla Windows
+
+static WIN_DOWN: AtomicBool = AtomicBool::new(false);
+static WIN_ALONE: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if code >= 0 {
+        let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
+        let vk = k.vkCode;
+        let msg = w.0 as u32;
+        let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+        let is_win = vk == VK_LWIN.0 as u32 || vk == VK_RWIN.0 as u32;
+        if is_win {
+            if down {
+                if !WIN_DOWN.swap(true, Ordering::Relaxed) {
+                    WIN_ALONE.store(true, Ordering::Relaxed);
+                }
+            } else {
+                WIN_DOWN.store(false, Ordering::Relaxed);
+                if WIN_ALONE.swap(false, Ordering::Relaxed) {
+                    if let Some(a) = APP.get() {
+                        let a = a.clone();
+                        std::thread::spawn(move || crate::toggle_launcher(&a));
+                    }
+                }
+            }
+        } else if down && WIN_DOWN.load(Ordering::Relaxed) {
+            WIN_ALONE.store(false, Ordering::Relaxed);
+            match vk {
+                0x44 => {
+                    std::thread::spawn(toggle_desktop);
+                } // Win+D
+                0x45 => {
+                    std::thread::spawn(|| {
+                        let _ = open_sys("files");
+                    });
+                } // Win+E
+                _ => {}
+            }
+        }
+    }
+    CallNextHookEx(None, code, w, l)
+}
+
+fn start_key_hook() {
+    std::thread::spawn(|| unsafe {
+        let module = GetModuleHandleW(None).ok();
+        let hinst = module.map(|m| windows::Win32::Foundation::HINSTANCE(m.0));
+        if SetWindowsHookExW(WH_KEYBOARD_LL, Some(kb_proc), hinst, 0).is_err() {
+            return;
+        }
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    });
+}
+
+/// Arranca el modo interfaz: barra, escritorio, tecla Windows y programas de inicio.
+pub fn start(app: &AppHandle) {
+    ACTIVE.store(true, Ordering::Relaxed);
+    let _ = APP.set(app.clone());
+    start_key_hook();
+    layout(app);
+    start_watch(app.clone());
+    // los programas que arrancan con Windows los lanza el Explorador; sin él, los lanzamos nosotros
+    let marker = app.path().app_data_dir().ok().map(|d| d.join("inicio-sesion.txt"));
+    let boot = boot_id();
+    let already = marker.as_ref().and_then(|m| std::fs::read_to_string(m).ok()).map(|s| s.trim() == boot).unwrap_or(false);
+    if !already {
+        if let Some(m) = marker {
+            let _ = std::fs::write(m, &boot);
+        }
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(3));
+            let _ = crate::ps::run("startup", &[]);
+        });
+    }
+}
+
+/// Identifica este inicio de sesión (hora de arranque redondeada) para no lanzar dos veces lo mismo.
+fn boot_id() -> String {
+    let up = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } / 1000;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    format!("{}", (now - up) / 120)
+}
+
+// ---------------------------------------------------------------- estado del sistema (barra)
+
+#[derive(Serialize)]
+pub struct Sys {
+    pub online: bool,
+    pub battery: i32,
+    pub ac: bool,
+    pub vol: i32,
+    pub mute: bool,
+}
+
+fn endpoint() -> windows::core::Result<IAudioEndpointVolume> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let dev = en.GetDefaultAudioEndpoint(eRender, eConsole)?;
+        dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
+    }
+}
+
+pub fn sys() -> Sys {
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe {
+        let _ = GetSystemPowerStatus(&mut s);
+    }
+    let battery = if s.BatteryFlag & 128 != 0 || s.BatteryLifePercent == 255 { -1 } else { s.BatteryLifePercent as i32 };
+    let online = unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let r: windows::core::Result<INetworkListManager> = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL);
+        r.and_then(|n| n.GetConnectivity())
+            .map(|c| c.0 & (NLM_CONNECTIVITY_IPV4_INTERNET.0 | NLM_CONNECTIVITY_IPV6_INTERNET.0) != 0)
+            .unwrap_or(true)
+    };
+    let (vol, mute) = endpoint()
+        .and_then(|v| unsafe { Ok(((v.GetMasterVolumeLevelScalar()? * 100.0).round() as i32, v.GetMute()?.as_bool())) })
+        .unwrap_or((-1, false));
+    Sys { online, battery, ac: s.ACLineStatus == 1, vol, mute }
+}
+
+pub fn set_volume(vol: Option<i32>, mute: Option<bool>) -> Result<(), String> {
+    let v = endpoint().map_err(|e| e.to_string())?;
+    unsafe {
+        if let Some(x) = vol {
+            v.SetMasterVolumeLevelScalar(x.clamp(0, 100) as f32 / 100.0, std::ptr::null()).map_err(|e| e.to_string())?;
+        }
+        if let Some(m) = mute {
+            v.SetMute(m, std::ptr::null()).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- conexiones (sin PowerShell)
+
+#[derive(Serialize)]
+pub struct Conn {
+    pub ra: String,
+    pub rp: u16,
+    pub pid: u32,
+    pub name: String,
+    pub path: String,
+    pub desc: String,
+}
+
+fn table(af: u32) -> Vec<u32> {
+    let mut size: u32 = 0;
+    unsafe {
+        let _ = GetExtendedTcpTable(None, &mut size, false, af, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+    }
+    if size == 0 {
+        return Vec::new();
+    }
+    let mut buf = vec![0u32; size as usize / 4 + 512];
+    let mut size = (buf.len() * 4) as u32;
+    let r = unsafe { GetExtendedTcpTable(Some(buf.as_mut_ptr() as *mut c_void), &mut size, false, af, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) };
+    if r != 0 {
+        return Vec::new();
+    }
+    buf
+}
+
+/// Conexiones TCP establecidas hacia afuera, con el programa dueño de cada una.
+pub fn conns() -> Vec<Conn> {
+    let mut out: Vec<Conn> = Vec::new();
+    let mut add = |ip: IpAddr, port: u16, pid: u32| {
+        if ip.is_loopback() || ip.is_unspecified() {
+            return;
+        }
+        let path = if pid == 4 { String::new() } else { exe_of(pid) };
+        let name = if pid == 4 {
+            "System".to_string()
+        } else {
+            std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| format!("proceso {pid}"))
+        };
+        out.push(Conn { ra: ip.to_string(), rp: port, pid, desc: name.clone(), name, path });
+    };
+    let b4 = table(AF_INET.0 as u32);
+    if !b4.is_empty() {
+        unsafe {
+            let t = &*(b4.as_ptr() as *const MIB_TCPTABLE_OWNER_PID);
+            let rows: &[MIB_TCPROW_OWNER_PID] = std::slice::from_raw_parts(t.table.as_ptr(), t.dwNumEntries as usize);
+            for r in rows.iter().filter(|r| r.dwState == 5) {
+                add(IpAddr::V4(Ipv4Addr::from(u32::from_be(r.dwRemoteAddr))), u16::from_be(r.dwRemotePort as u16), r.dwOwningPid);
+            }
+        }
+    }
+    let b6 = table(AF_INET6.0 as u32);
+    if !b6.is_empty() {
+        unsafe {
+            let t = &*(b6.as_ptr() as *const MIB_TCP6TABLE_OWNER_PID);
+            let rows: &[MIB_TCP6ROW_OWNER_PID] = std::slice::from_raw_parts(t.table.as_ptr(), t.dwNumEntries as usize);
+            for r in rows.iter().filter(|r| r.dwState == 5) {
+                let v6 = Ipv6Addr::from(r.ucRemoteAddr);
+                let ip = v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6));
+                add(ip, u16::from_be(r.dwRemotePort as u16), r.dwOwningPid);
+            }
+        }
+    }
+    out
+}

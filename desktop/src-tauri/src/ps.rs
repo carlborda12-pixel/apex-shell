@@ -169,6 +169,50 @@ elseif ($env:APX_ARG1 -eq 'off') { Remove-ItemProperty -Path $k -Name 'ApexDeck'
 
 const LOCK: &str = "rundll32.exe user32.dll,LockWorkStation; 'true'";
 
+/// En modo interfaz, el Explorador ya no lanza los programas de inicio: los lanza Apex
+/// (respetando los que desactivaste en el Administrador de tareas).
+const STARTUP: &str = r#"
+$ap = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\'
+function Enabled($sub, $name) {
+  foreach ($h in 'HKCU:\', 'HKLM:\') {
+    try { $v = (Get-ItemProperty -LiteralPath ($h + $ap + $sub) -Name $name -ErrorAction Stop).$name; if ($v -and ($v[0] -band 1)) { return $false } } catch {}
+  }
+  return $true
+}
+function Launch($f, $a) {
+  $wd = Split-Path $f -Parent; if (-not $wd -or -not (Test-Path -LiteralPath $wd)) { $wd = $env:USERPROFILE }
+  if ($a) { Start-Process -FilePath $f -ArgumentList $a -WorkingDirectory $wd -ErrorAction Stop } else { Start-Process -FilePath $f -WorkingDirectory $wd -ErrorAction Stop }
+}
+$out = @()
+$keys = @(@('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'Run'), @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'Run'), @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run', 'Run32'))
+foreach ($k in $keys) {
+  $item = Get-Item -LiteralPath $k[0] -ErrorAction SilentlyContinue
+  if (-not $item) { continue }
+  foreach ($n in $item.GetValueNames()) {
+    if ($n -eq '' -or $n -eq 'ApexDeck') { continue }
+    if (-not (Enabled $k[1] $n)) { continue }
+    $cmd = [Environment]::ExpandEnvironmentVariables([string]$item.GetValue($n))
+    if ($cmd -match '^\s*"([^"]+)"\s*(.*)$') { $f = $matches[1]; $a = $matches[2] }
+    elseif ($cmd -match '^\s*(.+?\.exe)\s*(.*)$') { $f = $matches[1]; $a = $matches[2] }
+    else { $f = $cmd.Trim(); $a = '' }
+    try { Launch $f $a; $out += $n } catch {}
+  }
+}
+foreach ($d in [Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('CommonStartup')) {
+  if (-not $d) { continue }
+  Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' } | ForEach-Object {
+    if (Enabled 'StartupFolder' $_.Name) { try { Start-Process -FilePath $_.FullName -ErrorAction Stop; $out += $_.BaseName } catch {} }
+  }
+}
+ConvertTo-Json -InputObject @($out) -Compress
+"#;
+
+const SLEEP: &str = r#"
+Add-Type -AssemblyName System.Windows.Forms
+[void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)
+'true'
+"#;
+
 fn script(name: &str) -> Option<&'static str> {
     Some(match name {
         "shield" => SHIELD,
@@ -186,6 +230,8 @@ fn script(name: &str) -> Option<&'static str> {
         "rules" => RULES,
         "autostart" => AUTOSTART,
         "lock" => LOCK,
+        "startup" => STARTUP,
+        "sleep" => SLEEP,
         _ => return None,
     })
 }
@@ -217,7 +263,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
 mod tests {
     #[test]
     fn known_scripts() {
-        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock"] {
+        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep"] {
             assert!(super::script(n).is_some(), "{n}");
         }
         assert!(super::script("rm").is_none());

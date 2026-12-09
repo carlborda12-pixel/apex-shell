@@ -1,0 +1,31 @@
+name: Apex Deck (revisión rápida)
+
+# Solo compila el código de Rust en Windows para encontrar errores rápido (sin instalador ni release).
+on:
+  push:
+    branches: ["deck-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop/src-tauri
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: deckcheck-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
+          restore-keys: deckcheck-${{ runner.os }}-
+      - name: cargo check
+        run: cargo check --message-format short 2>&1 | Select-String -Pattern "^(error|warning: unused)|^src" | Select-Object -First 80; cargo check --quiet
