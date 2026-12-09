@@ -220,7 +220,9 @@ const Systems = (() => {
     await store.set("monstate", next); await store.set("monat", Date.now());
     return next;
   }
-  function startMonitor() { if (!monTimer) { setTimeout(() => checkAll(), 15000); monTimer = setInterval(() => checkAll(), 60 * 60000); } }
+  // el monitor puede estar abierto en dos ventanas (escritorio y panel): solo revisa si pasó casi una hora
+  async function scheduled() { if (Date.now() - (await store.get("monat", 0)) > 55 * 60000) checkAll(); }
+  function startMonitor() { if (!monTimer) { setTimeout(scheduled, 15000); monTimer = setInterval(scheduled, 10 * 60000); } }
 
   // ------------------------------------------------------------ código de auditoría
   async function open(raw, root) {

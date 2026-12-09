@@ -7,7 +7,7 @@ const Home = (() => {
     const sites = await Systems.sites(), st = await Systems.monState(), audits = await Apex.store.get("audits", []);
     const up = sites.filter(s => st[s.url]?.up).length;
     const now = new Date();
-    const clock = h("div", { class: "mono", style: "font-size:56px;font-weight:700;letter-spacing:.04em;line-height:1" }, now.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }));
+    const clock = h("div", { class: "mono", style: "font-size:56px;font-weight:700;letter-spacing:.04em;line-height:1" }, now.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }));
     const date = h("div", { class: "s", style: "letter-spacing:.2em" }, now.toLocaleDateString("es-AR", { weekday: "long", day: "2-digit", month: "long" }).toLowerCase());
     const map = new ConnMap({ mini: true });
     const cs = Conns.byCountry();
@@ -43,21 +43,24 @@ const Home = (() => {
     items.push([`${cs.length} países · ${Conns.count()} conexiones vistas desde que abriste apex deck`, Apex.P.muted]);
     const tk = h("div", { class: "tk", style: `animation-duration:${Math.max(30, items.length * 9)}s` }, items.map(([t, c]) => h("span", { style: `color:${c}` }, t + "   ◆")));
     ticker.append(tk);
-    const tick = setInterval(() => { if (!clock.isConnected) return clearInterval(tick); clock.textContent = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }); }, 10000);
+    const tick = setInterval(() => { if (!clock.isConnected) return clearInterval(tick); clock.textContent = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }); }, 10000);
   }
   return { render };
 })();
 
 const Settings = (() => {
-  const { h, label, btn, head } = Apex;
+  const { h, label, btn, head, icon } = Apex;
   async function render(root) {
-    let auto = null;
+    let auto = null, sh = { active: false, registered: false };
     try { auto = await Apex.invoke("autostart", { mode: "status" }); } catch { }
+    try { sh = await Apex.invoke("shell_status"); } catch { }
     const toggle = (t, on, fn) => h("div", { class: "card row click", onclick: fn }, h("div", { class: "grow t" }, t), h("span", { class: "tag " + (on ? "c-ok" : "c-mut") }, on ? "activado" : "apagado"));
     root.replaceChildren(head("ajustes", "設定"),
       label("tema"),
       h("div", { class: "grid" }, Object.entries(Apex.PALETTES).map(([id, p]) => h("div", { class: "card click row", style: Apex.pref.get("palette", "netrunner") === id ? `border-color:${p.primary}` : "", onclick: () => { Apex.applyPalette(id); render(root); } },
         h("div", { style: `width:34px;height:34px;border-radius:50%;background:${p.bg};border:2px solid ${p.primary};display:grid;place-items:center` }, h("div", { style: `width:12px;height:12px;border-radius:50%;background:${p.secondary}` })), h("div", { class: "t" }, p.label)))),
+      label("interfaz de windows"),
+      shellCard(sh, root),
       label("general"),
       h("div", { class: "grid2" },
         toggle("arrancar con windows (en la bandeja)", String(auto) === "true", async () => { try { await Apex.invoke("autostart", { mode: String(auto) === "true" ? "off" : "on" }); } catch (e) { Apex.flash(String(e), true); } render(root); }),
@@ -69,6 +72,27 @@ const Settings = (() => {
       label("acerca de"),
       h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.0 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
         h("div", { class: "btns", style: "margin-top:10px" }, btn("salir de apex deck", "d", () => Apex.invoke("quit_app")))));
+  }
+  function shellCard(sh, root) {
+    const enable = () => Apex.sheet("usar apex como interfaz de windows", h("div", null,
+      h("div", { class: "s", style: "line-height:1.75" }, "apex reemplaza al explorador: escritorio, barra de tareas y menú inicio (tecla windows) pasan a ser de apex. tus programas, archivos y configuraciones no se tocan, y los programas que arrancan con windows se siguen abriendo."),
+      label("qué cambia"),
+      h("div", { class: "s", style: "line-height:1.75" }, "· la tecla windows abre el inicio de apex · win+d muestra el escritorio · win+e abre archivos", h("br"),
+        "· los íconos de bandeja de otras apps (discord, onedrive…) no se ven: abrilos desde el inicio", h("br"),
+        "· las notificaciones de windows y el centro de actividades no aparecen"),
+      label("si algo sale mal"),
+      h("div", { class: "s", style: "line-height:1.75" }, "· ctrl+alt+shift+e vuelve al windows de siempre al instante", h("br"),
+        "· mantené shift apretado al iniciar sesión para entrar con el explorador", h("br"),
+        "· ctrl+shift+esc abre el administrador de tareas · si apex falla, el explorador vuelve solo · desinstalar apex también lo revierte"),
+      h("div", { class: "btns c", style: "margin-top:16px" },
+        btn("probar ahora", "p", () => { Apex.closeSheet(); Apex.flash("cambiando de interfaz…"); Apex.invoke("shell_enable", { now: true }).catch(e => Apex.flash(String(e), true)); }),
+        btn("desde el próximo inicio de sesión", "t", async () => { Apex.closeSheet(); try { await Apex.invoke("shell_enable", { now: false }); Apex.flash("listo: al volver a iniciar sesión, apex es tu interfaz"); } catch (e) { Apex.flash(String(e), true); } render(root); }))));
+    if (sh.active) return h("div", { class: "card row" }, h("div", { class: "grow" }, h("div", { class: "t" }, "apex es tu interfaz de windows"), h("div", { class: "s" }, "escritorio, barra y menú inicio de apex · ctrl+alt+shift+e para volver rápido")),
+      btn("volver a la interfaz de windows", "d", () => Apex.invoke("shell_disable")));
+    if (sh.registered) return h("div", { class: "card row" }, h("div", { class: "grow" }, h("div", { class: "t" }, "activado para el próximo inicio de sesión"), h("div", { class: "s" }, "cerrá sesión y volvé a entrar para usarlo")),
+      btn("probar ahora", "p", () => Apex.invoke("shell_enable", { now: true }).catch(e => Apex.flash(String(e), true))), btn("cancelar", "", async () => { await Apex.invoke("shell_disable"); render(root); }));
+    return h("div", { class: "card row click", onclick: enable }, h("div", { class: "ico c-ok" }, icon("home")), h("div", { class: "grow" }, h("div", { class: "t" }, "usar apex como interfaz de windows"),
+      h("div", { class: "s" }, "escritorio, barra de tareas y menú inicio propios, en lugar del explorador")), h("span", { class: "tag c-mut" }, "apagado"));
   }
   return { render };
 })();
@@ -97,6 +121,7 @@ const App = (() => {
     go("home");
     Shield.scan().then(() => { if (app.page === "home") go("home"); });
     Conns.start();
+    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" ? Conns.stop() : Conns.start());
     Systems.startMonitor();
     Geo.load();
   }

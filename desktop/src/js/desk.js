@@ -1,0 +1,67 @@
+// Escritorio del modo interfaz. Nada se anima: el mapa se redibuja cada minuto y el reloj cada 10 s.
+// El escudo se revisa al arrancar (si la última revisión tiene más de 6 h) y el monitor de sistemas cada hora.
+"use strict";
+(() => {
+  const { h, icon, ring, label, btn, invoke, store } = Apex;
+  Apex.applyPalette(Apex.pref.get("palette", "netrunner"));
+  const $ = id => document.getElementById(id);
+  const map = new ConnMap({ still: true, mini: true });
+  $("map").append(map.c);
+  const seen = new Map(), feed = []; let primed = false;
+
+  function tick() {
+    const d = new Date(), t = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }).split(":");
+    $("clock").replaceChildren(t[0], h("span", null, ":"), t[1]);
+    $("date").textContent = d.toLocaleDateString("es-AR", { weekday: "long", day: "2-digit", month: "long" }).toLowerCase();
+  }
+
+  async function conns() {
+    const raw = await invoke("net_conns").catch(() => []);
+    const by = new Map();
+    for (const c of raw || []) {
+      const cc = Apex.isPrivateIp(c.ra) ? null : Geo.country(c.ra); if (!cc) continue;
+      const x = by.get(cc) || { code: cc, hits: 0, apps: new Set() }; x.hits++; x.apps.add(c.name); by.set(cc, x);
+      if (!seen.has(cc)) { seen.set(cc, Date.now()); if (primed) feed.unshift([`◎ ${World.flag(cc)} primera conexión a ${World.name(cc)} · ${c.name}`, Apex.P.secondary]); }
+    }
+    primed = true;
+    const list = [...by.values()].sort((a, b) => b.hits - a.hits);
+    map.set(list.map(x => ({ code: x.code, hits: x.hits })));
+    feed.splice(6);
+    $("feed").replaceChildren(
+      h("div", null, h("b", { style: `color:${Apex.P.primary}` }, `${raw?.length || 0} conexiones`), ` · ${list.length} países · ${list.slice(0, 6).map(x => World.flag(x.code)).join(" ")}`),
+      ...feed.map(([t, c]) => h("div", { style: `color:${c}` }, t)));
+  }
+
+  const pins = () => { try { return JSON.parse(localStorage.getItem("apx_pins") || "[]"); } catch { return []; } };
+  async function side() {
+    const sum = await store.get("shieldsum", null), sites = await store.get("sites", []), st = await store.get("monstate", {});
+    const sc = sum?.score, col = sc == null ? Apex.P.muted : sc >= 80 ? Apex.P.primary : sc >= 55 ? Apex.P.accent : Apex.P.danger;
+    const ps = pins();
+    $("side").replaceChildren(
+      h("div", { class: "card row click", onclick: () => invoke("show_main", { page: "shield" }) }, ring((sc ?? 0) / 100, col, sc == null ? "--" : String(sc), "escudo", 78, 6),
+        h("div", { class: "grow" }, h("div", { class: "t" }, sc == null ? "revisando tu pc…" : sc >= 80 ? "protección alta" : sc >= 55 ? "protección media" : "protección baja"),
+          h("div", { class: "s" }, sum ? `${sum.issues} puntos para corregir · ${Apex.fmtDate(sum.at)}` : "la primera revisión tarda unos segundos"))),
+      label("mis sistemas"),
+      h("div", { class: "card" }, sites.length ? sites.slice(0, 6).map(s => { const x = st[s.url]; const c = !x ? Apex.P.muted : !x.up ? Apex.P.danger : x.cert != null && x.cert < 14 ? Apex.P.accent : Apex.P.primary;
+        return h("div", { class: "site" }, h("div", { class: "d", style: `background:${c}` }), h("span", { class: "ell" }, s.name), h("span", { class: "m" }, !x ? "--" : x.up ? x.ms + " ms" : "caído")); })
+        : h("div", { class: "s" }, "agregalos en apex deck → mis sistemas")),
+      label("accesos"),
+      h("div", { class: "card" }, ps.length ? h("div", { class: "apps" }, ps.slice(0, 12).map(p => h("div", { class: "app", title: p.n, onclick: () => Apex.openApp(p.id).catch(e => Apex.flash(String(e), true)) },
+        h("div", { class: "gl" }, p.n.trim()[0].toUpperCase()), h("div", { class: "n" }, p.n))))
+        : h("div", { class: "s" }, "abrí el inicio (tecla windows), elegí una app y apretá ctrl+enter para fijarla acá y en la barra")),
+      h("div", { class: "btns" }, btn("panel de apex", "t", () => invoke("show_main", { page: "home" })), btn("archivos", "", () => invoke("open_target", { kind: "sys", target: "files" }))));
+  }
+
+  async function shieldIfStale() {
+    const sum = await store.get("shieldsum", null);
+    if (!sum || Date.now() - sum.at > 6 * 3600000) { await Shield.scan(true); side(); }
+  }
+
+  window.addEventListener("storage", e => { if (e.key === "apx_pins") side(); if (e.key === "apx_p_palette") { Apex.applyPalette(Apex.pref.get("palette", "netrunner")); side(); conns(); } });
+  document.addEventListener("contextmenu", e => e.preventDefault());
+  tick(); side();
+  Geo.load().then(conns);
+  setInterval(tick, 10000); setInterval(conns, 60000); setInterval(side, 120000);
+  setTimeout(shieldIfStale, 90000); setInterval(shieldIfStale, 3600000);
+  Systems.startMonitor();
+})();

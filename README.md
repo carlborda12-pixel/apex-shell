@@ -139,6 +139,9 @@ La versión de escritorio está en `desktop/` (Tauri 2: Rust + HTML/JS, ~10 MB, 
 - **Laboratorio**: las mismas 16 herramientas que en el celular, más análisis de ejecutables.
 - **Mis sistemas**: auditoría con el código firmado (pegado o desde una imagen del QR), informe en PDF y monitor horario con avisos.
 - **Lanzador**: Alt+Espacio desde cualquier lado: apps, comandos con `/`, búsqueda web con `?` y calculadora.
+- **Modo interfaz** (Ajustes → interfaz de Windows): Apex reemplaza al Explorador. Escritorio con reloj, mapa de conexiones, escudo, sistemas y apps fijadas; barra de tareas propia (ventanas abiertas, red, volumen, batería, calendario, apagado) y la tecla Windows abre el inicio de Apex. Sin animaciones de fondo: en reposo no consume CPU.
+  - Volver: Ctrl+Alt+Shift+E, mantener Shift al iniciar sesión, o desinstalar. Si Apex falla, el Explorador vuelve solo.
+  - Limitación: los íconos de bandeja de otras apps y las notificaciones de Windows no se muestran en este modo.
 
 Se compila solo en GitHub Actions (`.github/workflows/deck.yml`) y se publica como `ApexDeck-…-setup.exe` en Releases.
 

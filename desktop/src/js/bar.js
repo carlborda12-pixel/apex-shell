@@ -54,8 +54,8 @@
       chip(sl, shield == null ? "escudo" : String(shield.score), "escudo del pc", () => Apex.invoke("show_main", { page: "shield" })),
       mon.total ? chip(ml, `${mon.up}/${mon.total}`, "mis sistemas en línea", () => Apex.invoke("show_main", { page: "systems" })) : null,
       chip(sys.online ? 0 : 3, sys.online ? "red" : "sin red", sys.online ? "conectado a internet" : "sin internet", () => Apex.openUri("ms-settings:network")),
-      chip(null, [icon(sys.mute ? "x" : "plug"), volTxt], "volumen (rueda del mouse para cambiar)", e => volumeMenu(e.currentTarget), { onwheel: e => wheel(e) }),
-      sys.battery >= 0 ? chip(sys.battery < 15 && !sys.ac ? 3 : sys.battery < 30 && !sys.ac ? 2 : null, (sys.ac ? "⚡" : "") + sys.battery + "%", sys.ac ? "cargando" : "batería", () => Apex.openUri("ms-settings:batterysaver")) : null,
+      chip(null, [icon(sys.mute ? "mute" : "vol"), volTxt], "volumen (rueda del mouse para cambiar)", e => volumeMenu(e.currentTarget), { onwheel: e => wheel(e) }),
+      sys.battery >= 0 ? chip(sys.battery < 15 && !sys.ac ? 3 : sys.battery < 30 && !sys.ac ? 2 : null, [icon(sys.ac ? "plug" : "batt"), sys.battery + "%"], sys.ac ? "cargando" : "batería", () => Apex.openUri("ms-settings:batterysaver")) : null,
       h("button", { id: "clock", onclick: e => calendar(e.currentTarget) }, h("b", null, ""), h("span", null, "")),
       h("button", { title: "apagar, reiniciar, bloquear", onclick: e => powerMenu(e.currentTarget) }, icon("power")),
     ];
@@ -63,7 +63,7 @@
   }
   function tickClock() {
     const c = $("clock"); if (!c) return; const d = new Date();
-    c.children[0].textContent = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+    c.children[0].textContent = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
     c.children[1].textContent = d.toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "");
   }
   let wheelT = 0;
@@ -114,7 +114,7 @@
     const r = h("input", { type: "range", min: 0, max: 100, value: sys.vol });
     r.oninput = () => { lbl.textContent = r.value + "%"; sys.vol = +r.value; sys.mute = false; invoke("shell_volume", { vol: sys.vol, mute: false }); paintTray(); };
     openPanel(anchor, 130, [h("div", { class: "ttl" }, "volumen"), h("div", { style: "display:flex;gap:10px;align-items:center;padding:0 8px" }, r, lbl),
-      item(sys.mute ? "plug" : "x", sys.mute ? "activar sonido" : "silenciar", () => { sys.mute = !sys.mute; invoke("shell_volume", { mute: sys.mute }); paintTray(); })]);
+      item(sys.mute ? "vol" : "mute", sys.mute ? "activar sonido" : "silenciar", () => { sys.mute = !sys.mute; invoke("shell_volume", { mute: sys.mute }); paintTray(); })]);
   }
   function calendar(anchor) {
     const now = new Date(), y = now.getFullYear(), m = now.getMonth();

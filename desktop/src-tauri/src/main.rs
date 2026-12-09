@@ -247,8 +247,11 @@ fn main() {
         shell::restore_explorer();
         return;
     }
-    if shell_mode && shell::explorer_running() {
+    if shell_mode && shell::explorer_shell_running() {
         shell_mode = false;
+    }
+    if shell_mode {
+        shell::mark_active();
     }
 
     let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);

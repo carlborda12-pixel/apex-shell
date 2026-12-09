@@ -15,7 +15,24 @@
     ["bloquear", "bloquear la pc (win+l)", () => Apex.ps("lock").then(hide)], ["ajustes", "ajustes de apex deck", () => main("settings")],
     ["windows update", "buscar actualizaciones", () => uri("ms-settings:windowsupdate")], ["seguridad", "seguridad de windows", () => uri("windowsdefender:")],
     ["wifi", "redes disponibles", () => uri("ms-availablenetworks:")], ["actualizar apps", "volver a leer el menú inicio", () => loadApps(true)],
+    ["archivos", "explorador de archivos (win+e)", () => sys("files")], ["administrador de tareas", "procesos y rendimiento", () => sys("taskmgr")],
+    ["terminal", "consola de comandos", () => sys("terminal")], ["panel de control", "configuración clásica", () => sys("control")],
+    ["configuración", "configuración de windows", () => uri("ms-settings:")],
+    ["suspender", "suspender la pc", () => power("sleep")], ["reiniciar", "reiniciar la pc", () => power("restart")],
+    ["apagar", "apagar la pc", () => power("shutdown")], ["cerrar sesión", "salir de tu usuario", () => power("logoff")],
   ];
+  const sys = t => Apex.invoke("open_target", { kind: "sys", target: t }).then(hide).catch(e => Apex.flash(String(e), true));
+  const power = a => { hide(); Apex.invoke("shell_power", { action: a }); };
+  Apex.invoke("shell_status").then(st => {
+    if (st.active) CMDS.push(["volver a windows", "salir del modo interfaz y abrir el explorador", () => Apex.invoke("shell_disable")]);
+    else CMDS.push(["interfaz", "usar apex como interfaz de windows", () => main("settings")]);
+  }).catch(() => { });
+  const pinsGet = () => { try { return JSON.parse(localStorage.getItem("apx_pins") || "[]"); } catch { return []; } };
+  function pin(a) {
+    const ps = pinsGet(), on = ps.some(p => p.id === a.id);
+    localStorage.setItem("apx_pins", JSON.stringify(on ? ps.filter(p => p.id !== a.id) : [...ps, { id: a.id, n: a.n }].slice(0, 16)));
+    paint();
+  }
   const norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const hide = () => Apex.invoke("hide_launcher");
   const main = page => Apex.invoke("show_main", { page });
@@ -49,7 +66,7 @@
     else {
       const v = calc(t); if (v != null) items.push({ k: "=", n: String(v).replace(".", ","), d: "enter para copiar", run: () => navigator.clipboard.writeText(String(v)).then(hide) });
       items.push(...apps.map(a => [score(a.n, t) + Math.min(30, (usage[a.id] || 0) * 2), a]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 40)
-        .map(([, a]) => ({ k: a.n[0].toUpperCase(), n: a.n, d: usage[a.id] ? `${usage[a.id]}×` : "", run: () => { usage[a.id] = (usage[a.id] || 0) + 1; localStorage.setItem("apx_usage", JSON.stringify(usage)); Apex.openApp(a.id).then(hide).catch(e => Apex.flash(String(e), true)); } })));
+        .map(([, a]) => ({ k: a.n[0].toUpperCase(), n: a.n, d: (pinsGet().some(p => p.id === a.id) ? "fijada · " : "") + (usage[a.id] ? `${usage[a.id]}×` : ""), app: a, run: () => { usage[a.id] = (usage[a.id] || 0) + 1; localStorage.setItem("apx_usage", JSON.stringify(usage)); Apex.openApp(a.id).then(hide).catch(e => Apex.flash(String(e), true)); } })));
       if (t && !items.length) items.push({ k: "?", n: "buscar en la web: " + t, d: "enter", run: () => uri("https://www.google.com/search?q=" + encodeURIComponent(t)) });
     }
     sel = Math.min(sel, Math.max(0, items.length - 1));
@@ -66,6 +83,7 @@
   q.addEventListener("keydown", e => {
     if (e.key === "ArrowDown") { sel = Math.min(sel + 1, items.length - 1); mark(); e.preventDefault(); }
     else if (e.key === "ArrowUp") { sel = Math.max(sel - 1, 0); mark(); e.preventDefault(); }
+    else if (e.key === "Enter" && e.ctrlKey) { if (items[sel]?.app) pin(items[sel].app); }
     else if (e.key === "Enter") { items[sel]?.run(); }
     else if (e.key === "Escape") hide();
   });

@@ -42,7 +42,7 @@ use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW,
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN, VK_SHIFT};
 use windows::Win32::UI::Shell::{SHGetFileInfoW, ShellExecuteW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DestroyIcon, DispatchMessageW, EnumWindows, GetClassLongPtrW, GetForegroundWindow, GetIconInfo, GetMessageW,
+    CallNextHookEx, DestroyIcon, DispatchMessageW, EnumWindows, FindWindowW, GetClassLongPtrW, GetForegroundWindow, GetIconInfo, GetMessageW,
     GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, PostMessageW, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, SetWindowsHookExW, ShowWindow,
     SystemParametersInfoW, TranslateMessage, GCLP_HICON, GCLP_HICONSM, GWL_EXSTYLE, GW_OWNER, HICON, HWND_BOTTOM, ICONINFO,
@@ -110,6 +110,10 @@ pub fn registered() -> bool {
 pub fn restore_explorer() {
     unregister();
     full_work_area();
+    if active() {
+        // ventanas de archivos abiertas sin barra: se cierran para que el Explorador arranque como interfaz
+        let _ = std::process::Command::new("taskkill.exe").args(["/f", "/im", "explorer.exe"]).creation_flags(NO_WINDOW).output();
+    }
     let _ = std::process::Command::new("explorer.exe").spawn();
 }
 
@@ -129,13 +133,14 @@ pub fn shift_held() -> bool {
     unsafe { (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0 }
 }
 
-pub fn explorer_running() -> bool {
-    std::process::Command::new("tasklist.exe")
-        .args(["/fi", "imagename eq explorer.exe", "/fo", "csv", "/nh"])
-        .creation_flags(NO_WINDOW)
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("explorer.exe"))
-        .unwrap_or(false)
+/// ¿Está la barra de tareas del Explorador? (una ventana de archivos sola no cuenta)
+pub fn explorer_shell_running() -> bool {
+    unsafe { FindWindowW(&wide("Shell_TrayWnd"), PCWSTR::null()).map(|h| !h.is_invalid()).unwrap_or(false) }
+}
+
+/// Se marca antes de crear las ventanas: si algo falla al arrancar, igual vuelve el Explorador.
+pub fn mark_active() {
+    ACTIVE.store(true, Ordering::Relaxed);
 }
 
 /// Probar ya, sin cerrar sesión: cierra el Explorador y reinicia Apex como interfaz.
@@ -156,8 +161,18 @@ fn screen() -> (i32, i32) {
     unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
 }
 
+static WORK: Mutex<(i32, i32)> = Mutex::new((0, 0));
+
 fn set_work_area(bottom: i32) {
     let (w, _) = screen();
+    {
+        // solo se avisa a Windows si cambió (abrir un menú de la barra no mueve las ventanas)
+        let mut last = WORK.lock().unwrap();
+        if *last == (w, bottom) {
+            return;
+        }
+        *last = (w, bottom);
+    }
     let mut r = RECT { left: 0, top: 0, right: w, bottom };
     unsafe {
         let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut RECT as *mut c_void), SPIF_SENDCHANGE);

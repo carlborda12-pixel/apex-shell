@@ -3,12 +3,13 @@
 class ConnMap {
   constructor(opts = {}) {
     this.c = Apex.h("canvas", { style: "width:100%;cursor:pointer" });
-    this.dests = []; this.sel = null; this.onSelect = opts.onSelect || null; this.mini = !!opts.mini;
+    this.dests = []; this.sel = null; this.onSelect = opts.onSelect || null; this.mini = !!opts.mini; this.still = !!opts.still;
     this.home = [-27.37, -55.9];
     this.c.addEventListener("click", e => this.click(e));
     this.loop = this.loop.bind(this);
-    this.ro = new ResizeObserver(() => this.size()); this.ro.observe(this.c);
-    requestAnimationFrame(this.loop);
+    this.ro = new ResizeObserver(() => { this.size(); if (this.still) this.draw(0); }); this.ro.observe(this.c);
+    // quieto = se dibuja solo cuando cambian los datos (para el escritorio: cero consumo en reposo)
+    if (!this.still) requestAnimationFrame(this.loop);
   }
   size() {
     const w = this.c.clientWidth || 600, dpr = window.devicePixelRatio || 1;
@@ -16,11 +17,15 @@ class ConnMap {
     this.c.style.height = hgt + "px";
     this.c.width = w * dpr; this.c.height = hgt * dpr; this.dpr = dpr; this.w = w; this.hh = hgt;
   }
-  set(dests) { this.dests = dests; }
+  set(dests) { this.dests = dests; if (this.still && this.w) this.draw(0); }
   x(lon) { return (lon + 180) / 360 * this.w; }
   y(lat) { return (World.TOP - lat) / (World.TOP - World.BOTTOM) * this.hh; }
   loop(t) {
     if (!this.c.isConnected) { this.ro.disconnect(); return; }
+    this.draw(t);
+    requestAnimationFrame(this.loop);
+  }
+  draw(t) {
     if (!this.w) this.size();
     const g = this.c.getContext("2d"), P = Apex.P;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -41,7 +46,7 @@ class ConnMap {
       g.lineWidth = 0.8 + 2.4 * Math.log(1 + d.hits) / Math.log(1 + max);
       g.strokeStyle = Apex.alpha(color, sel ? 1 : this.sel ? 0.25 : 0.6);
       g.beginPath(); g.moveTo(ox, oy); g.quadraticCurveTo(cx, cy, dx, dy); g.stroke();
-      if (dist > 4) {
+      if (dist > 4 && !this.still) {
         const p = ((t + i * 377) % 2200) / 2200, q = 1 - p;
         g.fillStyle = color; g.beginPath();
         g.arc(q * q * ox + 2 * q * p * cx + p * p * dx, q * q * oy + 2 * q * p * cy + p * p * dy, 2.2, 0, 6.283); g.fill();
@@ -53,9 +58,7 @@ class ConnMap {
       }
     });
     g.fillStyle = P.primary; g.beginPath(); g.arc(ox, oy, 4.5, 0, 6.283); g.fill();
-    const w = (t % 1800) / 1800;
-    g.strokeStyle = Apex.alpha(P.primary, 1 - w); g.lineWidth = 1; g.beginPath(); g.arc(ox, oy, 4 + 16 * w, 0, 6.283); g.stroke();
-    requestAnimationFrame(this.loop);
+    if (!this.still) { const w = (t % 1800) / 1800; g.strokeStyle = Apex.alpha(P.primary, 1 - w); g.lineWidth = 1; g.beginPath(); g.arc(ox, oy, 4 + 16 * w, 0, 6.283); g.stroke(); }
   }
   click(e) {
     const b = this.c.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;

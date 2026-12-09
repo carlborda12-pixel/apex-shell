@@ -81,7 +81,7 @@ const Shield = (() => {
   async function scan(force = false) {
     if (busy || (!force && data && Date.now() - at < 120000)) return;
     busy = true;
-    try { data = await Apex.ps("shield"); checks = evaluate(data || {}); at = Date.now(); }
+    try { data = await Apex.ps("shield"); checks = evaluate(data || {}); at = Date.now(); Apex.store.set("shieldsum", { score: score(checks), issues: checks.filter(x => x.lvl >= 2).length, at }); }
     catch (e) { Apex.flash("no se pudo leer el sistema: " + e, true); }
     busy = false;
   }

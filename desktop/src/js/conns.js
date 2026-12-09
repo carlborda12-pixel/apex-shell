@@ -8,7 +8,7 @@ const Conns = (() => {
   /** Una lectura de conexiones; acumula por proceso y país durante la sesión. */
   async function poll() {
     await Geo.load();
-    const raw = await Apex.ps("conns").catch(() => null);
+    const raw = await Apex.invoke("net_conns").catch(() => Apex.ps("conns").catch(() => null));
     list = Array.isArray(raw) ? raw : raw ? [raw] : [];
     for (const c of list) {
       c.cc = c.ra.includes(":") ? "??" : Apex.isPrivateIp(c.ra) ? "LAN" : Geo.country(c.ra);
@@ -22,7 +22,8 @@ const Conns = (() => {
     listeners.forEach(f => f());
   }
 
-  function start() { if (!timer) { poll(); timer = setInterval(poll, 5000); } }
+  // con la ventana oculta (en la bandeja o detrás de la barra) no se consulta nada
+  function start() { if (!timer && document.visibilityState !== "hidden") { poll(); timer = setInterval(poll, 5000); } }
   function stop() { clearInterval(timer); timer = 0; }
 
   function byCountry() {

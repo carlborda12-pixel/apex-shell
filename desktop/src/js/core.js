@@ -77,6 +77,9 @@ const Apex = (() => {
 
   const ICONS = {
     home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+    vol: "M4 9h4l5-4v14l-5-4H4zM16 9.5a3.5 3.5 0 0 1 0 5M18.5 7a7 7 0 0 1 0 10",
+    mute: "M4 9h4l5-4v14l-5-4H4zM16.5 9.5l5 5M21.5 9.5l-5 5",
+    batt: "M3 8h15v8H3zM20 11v2M6 11h6v2H6z",
     shield: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z",
     globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z",
     flask: "M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9",
@@ -134,7 +137,7 @@ const Apex = (() => {
   async function copy(t) { try { await navigator.clipboard.writeText(t); flash("> copiado"); } catch { flash("no se pudo copiar", true); } }
 
   const fmtBytes = b => b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + " gb" : b >= 1 << 20 ? (b / (1 << 20)).toFixed(1) + " mb" : b >= 1024 ? Math.round(b / 1024) + " kb" : b + " b";
-  const fmtDate = t => new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const fmtDate = t => new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
   const daysSince = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const isPrivateIp = ip => /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip) || ip === "localhost";
