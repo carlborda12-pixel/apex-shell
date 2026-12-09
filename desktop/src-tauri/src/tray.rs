@@ -19,7 +19,7 @@ use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, GetCursorPos, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowThreadProcessId, IsWindow,
-    PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, TranslateMessage, HICON, HWND_BROADCAST, MSG,
+    PostMessageW, PostQuitMessage, RegisterClassExW, SendMessageTimeoutW, SetWindowPos, HWND_TOPMOST, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, RegisterWindowMessageW, TranslateMessage, HICON, HWND_BROADCAST, MSG,
     WM_CLOSE, WM_CONTEXTMENU, WM_COPYDATA, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
     WNDCLASSEXW, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
@@ -209,11 +209,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
             }
             let cds = &*cds;
             // 1 = ícono de bandeja; 0 = barra de apps (SHAppBarMessage); 3 = posición de un ícono
+            // con el Explorador escondido detrás, todo se le reenvía: así siguen andando sus
+            // notificaciones y las barras de otras apps (SHAppBarMessage), incluida la de Apex
+            let mut fwd: usize = 0;
+            if let Some(exp) = crate::explorer::explorer_tray() {
+                let _ = SendMessageTimeoutW(HWND(exp as *mut c_void), WM_COPYDATA, w, l, SMTO_ABORTIFHUNG, 3000, Some(&mut fwd));
+            }
             if cds.dwData == 1 && !cds.lpData.is_null() && cds.cbData >= 24 {
                 let data = std::slice::from_raw_parts(cds.lpData as *const u8, cds.cbData as usize);
                 return LRESULT(handle(data) as isize);
             }
-            LRESULT(0)
+            LRESULT(fwd as isize)
         }
         WM_DESTROY => {
             PostQuitMessage(0);
@@ -276,6 +282,16 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// La nuestra tiene que ser la primera "Shell_TrayWnd" que encuentran las apps (va arriba de todo).
+pub fn keep_first() {
+    let h = TRAY_HWND.load(Ordering::Relaxed);
+    if h != 0 {
+        unsafe {
+            let _ = SetWindowPos(HWND(h as *mut c_void), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+}
+
 /// Antes de devolverle el control al Explorador hay que cerrar nuestra "Shell_TrayWnd":
 /// si la encuentra, el Explorador cree que ya hay barra y no crea la suya.
 pub fn stop() {
@@ -288,9 +304,15 @@ pub fn stop() {
     }
     for _ in 0..40 {
         if TRAY_HWND.load(Ordering::Relaxed) == 0 {
-            return;
+            break;
         }
         std::thread::sleep(Duration::from_millis(25));
+    }
+    if crate::explorer::overlay() {
+        unsafe {
+            let created = RegisterWindowMessageW(w!("TaskbarCreated"));
+            let _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
+        }
     }
 }
 

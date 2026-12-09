@@ -13,6 +13,7 @@ mod update;
 mod procs;
 mod watch;
 mod link;
+mod explorer;
 
 use std::fs;
 use std::path::PathBuf;
@@ -380,16 +381,19 @@ pub(crate) fn toggle_launcher(app: &AppHandle) {
 fn main() {
     shell::install_panic_guard();
     // modo interfaz: Windows arranca Apex en lugar del Explorador
-    let mut shell_mode = std::env::args().any(|a| a == "--shell");
+    let shell_mode = std::env::args().any(|a| a == "--shell");
     if shell_mode && shell::shift_held() {
         // Shift al iniciar sesión: volver al Windows de siempre
         shell::restore_explorer();
         return;
     }
-    if shell_mode && shell::explorer_shell_running() {
-        shell_mode = false;
-    }
     if shell_mode {
+        // versiones anteriores reemplazaban al Explorador: ahora corre escondido detrás de Apex
+        if !shell::explorer_shell_running() {
+            shell::migrate_from_replace();
+            let _ = std::process::Command::new("explorer.exe").spawn();
+        }
+        explorer::set_overlay(explorer::wait_for_explorer(25));
         shell::mark_active();
     }
 

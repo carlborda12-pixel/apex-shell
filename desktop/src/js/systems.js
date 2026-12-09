@@ -206,7 +206,8 @@ const Systems = (() => {
     for (const s of list) {
       const t0 = performance.now(); let code = 0, ms = 0;
       try { const r = await http(s.url, { max: 1024, timeout: 12 }); code = r.status; ms = r.ms; } catch { ms = Math.round(performance.now() - t0); }
-      const up = code >= 200 && code < 400, old = prev[s.url];
+      // cualquier respuesta del servidor menor a 500 = en línea (401/403 = tiene login o protección, pero responde)
+      const up = code > 0 && code < 500, old = prev[s.url];
       let cert = old && Date.now() - old.at < 6 * 3600000 ? old.cert : null;
       if (cert == null) { try { const r = await Tls.check(new URL(s.url).host); cert = r.chain[0] ? Math.floor((new Date(r.chain[0].to) - Date.now()) / 86400000) : null; } catch { cert = null; } }
       const fails = up ? 0 : (old?.fails || 0) + 1;

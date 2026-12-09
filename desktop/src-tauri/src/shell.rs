@@ -86,34 +86,60 @@ fn reg(args: &[&str]) -> bool {
     std::process::Command::new("reg.exe").args(args).creation_flags(NO_WINDOW).output().map(|o| o.status.success()).unwrap_or(false)
 }
 
+const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+fn query(key: &str, value: &str) -> String {
+    std::process::Command::new("reg.exe")
+        .args(["query", key, "/v", value])
+        .creation_flags(NO_WINDOW)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
 /// Apex queda como interfaz desde el próximo inicio de sesión (solo para este usuario).
+/// Arranca con Windows encima del Explorador (ya no lo reemplaza: así funcionan las apps modernas).
 pub fn register() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().to_string();
     let val = format!("\"{exe}\" --shell");
-    if reg(&["add", WINLOGON, "/v", "Shell", "/t", "REG_SZ", "/d", &val, "/f"]) {
+    // versiones anteriores reemplazaban al Explorador: eso se deshace
+    reg(&["delete", WINLOGON, "/v", "Shell", "/f"]);
+    if reg(&["add", RUN, "/v", "ApexDeck", "/t", "REG_SZ", "/d", &val, "/f"]) {
         Ok(())
     } else {
         Err("no se pudo escribir el registro".into())
     }
 }
 
+/// Si una versión anterior dejó a Apex en lugar del Explorador, se pasa al modo nuevo.
+pub fn migrate_from_replace() {
+    if query(WINLOGON, "Shell").contains("--shell") {
+        let _ = register();
+    }
+}
+
 pub fn unregister() {
     reg(&["delete", WINLOGON, "/v", "Shell", "/f"]);
+    if query(RUN, "ApexDeck").contains("--shell") {
+        reg(&["delete", RUN, "/v", "ApexDeck", "/f"]);
+    }
 }
 
 pub fn registered() -> bool {
-    std::process::Command::new("reg.exe")
-        .args(["query", WINLOGON, "/v", "Shell"])
-        .creation_flags(NO_WINDOW)
-        .output()
-        .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("--shell"))
-        .unwrap_or(false)
+    query(RUN, "ApexDeck").contains("--shell") || query(WINLOGON, "Shell").contains("--shell")
 }
 
 /// Vuelve a la interfaz normal de Windows: borra el cambio y abre el Explorador.
 pub fn restore_explorer() {
     crate::tray::stop();
     unregister();
+    if crate::explorer::overlay() {
+        // el Explorador siguió corriendo: solo se vuelve a mostrar su barra y su escritorio
+        crate::explorer::show();
+        return;
+    }
     full_work_area();
     if active() {
         // ventanas de archivos abiertas sin barra: se cierran para que el Explorador arranque como interfaz
@@ -140,7 +166,7 @@ pub fn shift_held() -> bool {
 
 /// ¿Está la barra de tareas del Explorador? (una ventana de archivos sola no cuenta)
 pub fn explorer_shell_running() -> bool {
-    unsafe { FindWindowW(&wide("Shell_TrayWnd"), PCWSTR::null()).map(|h| !h.is_invalid()).unwrap_or(false) }
+    crate::explorer::explorer_tray().is_some()
 }
 
 /// Se marca antes de crear las ventanas: si algo falla al arrancar, igual vuelve el Explorador.
@@ -148,11 +174,10 @@ pub fn mark_active() {
     ACTIVE.store(true, Ordering::Relaxed);
 }
 
-/// Probar ya, sin cerrar sesión: cierra el Explorador y reinicia Apex como interfaz.
+/// Probar ya, sin cerrar sesión: reinicia Apex como interfaz (el Explorador sigue, escondido).
 pub fn switch_now(app: &AppHandle) -> Result<(), String> {
     register()?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let _ = std::process::Command::new("taskkill.exe").args(["/f", "/im", "explorer.exe"]).creation_flags(NO_WINDOW).output();
     // la instancia nueva arranca cuando esta ya cerró (una sola instancia a la vez)
     let line = format!("/c ping -n 3 127.0.0.1 >nul & start \"\" \"{}\" --shell", exe.to_string_lossy());
     std::process::Command::new("cmd.exe").raw_arg(line).creation_flags(NO_WINDOW).spawn().map_err(|e| e.to_string())?;
@@ -293,6 +318,11 @@ pub fn layout(app: &AppHandle) {
         if let Some(b) = bar {
             let _ = b.set_position(PhysicalPosition::new(x, y));
             let _ = b.set_size(PhysicalSize::new(w as u32, (bh + extra) as u32));
+            if crate::explorer::overlay() {
+                if let Ok(hw) = b.hwnd() {
+                    crate::explorer::appbar(hw.0 as isize, RECT { left: m.rect.left, top: m.rect.top, right: m.rect.right, bottom: m.rect.top + bh });
+                }
+            }
         }
         if let Some(d) = app.get_webview_window(&format!("desk{s}")) {
             let _ = d.set_position(PhysicalPosition::new(x, y + bh));
@@ -301,7 +331,9 @@ pub fn layout(app: &AppHandle) {
         }
         work.push(RECT { left: m.rect.left, top: m.rect.top + bh, right: m.rect.right, bottom: m.rect.bottom });
     }
-    set_work_areas(work);
+    if !crate::explorer::overlay() {
+        set_work_areas(work);
+    }
 }
 
 pub fn send_to_back(w: &tauri::WebviewWindow) {
@@ -525,12 +557,66 @@ pub fn toggle_desktop() {
     }
 }
 
+/// Juegos y videos en pantalla completa: la barra de ese monitor se esconde mientras tanto.
+static FS_HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn fullscreen_check(app: &AppHandle) {
+    let fg = unsafe { GetForegroundWindow() };
+    let own = OWN.lock().unwrap().clone();
+    let mut fs_rect: Option<RECT> = None;
+    if !fg.is_invalid() && !own.contains(&(fg.0 as isize)) {
+        let cls = {
+            let mut buf = [0u16; 64];
+            let n = unsafe { windows::Win32::UI::WindowsAndMessaging::GetClassNameW(fg, &mut buf) }.max(0) as usize;
+            String::from_utf16_lossy(&buf[..n])
+        };
+        if cls != "Progman" && cls != "WorkerW" {
+            let mut r = RECT::default();
+            unsafe {
+                let _ = GetWindowRect(fg, &mut r);
+            }
+            fs_rect = Some(r);
+        }
+    }
+    let mut hidden = FS_HIDDEN.lock().unwrap();
+    for (i, m) in monitors().iter().enumerate() {
+        let label = format!("bar{}", suffix(i));
+        let full = fs_rect.map(|r| r.left <= m.rect.left && r.top <= m.rect.top && r.right >= m.rect.right && r.bottom >= m.rect.bottom).unwrap_or(false);
+        let is_hidden = hidden.contains(&label);
+        if let Some(b) = app.get_webview_window(&label) {
+            if let Ok(hw) = b.hwnd() {
+                let h = hwnd(hw.0 as isize);
+                if full && !is_hidden {
+                    unsafe {
+                        let _ = ShowWindowAsync(h, windows::Win32::UI::WindowsAndMessaging::SW_HIDE);
+                    }
+                    hidden.push(label);
+                } else if !full && is_hidden {
+                    unsafe {
+                        let _ = ShowWindowAsync(h, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNA);
+                    }
+                    hidden.retain(|l| l != &label);
+                }
+            }
+        }
+    }
+}
+
 /// Revisa las ventanas abiertas ~2 veces por segundo y avisa a la barra solo si algo cambió.
 pub fn start_watch(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last: Vec<Task> = Vec::new();
         let mut mons = monitors();
+        let mut n: u64 = 0;
         loop {
+            n += 1;
+            if n % 4 == 0 {
+                if crate::explorer::overlay() {
+                    crate::explorer::hide();
+                    crate::tray::keep_first();
+                }
+                fullscreen_check(&app);
+            }
             let t = tasks();
             if t != last {
                 let _ = app.emit_filter("tasks", &t, |tg| matches!(tg, tauri::EventTarget::WebviewWindow { label } if label.starts_with("bar")));
@@ -957,13 +1043,14 @@ static WIN_DOWN: AtomicBool = AtomicBool::new(false);
 static WIN_ALONE: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if code >= 0 {
+    if code >= 0 && (*(l.0 as *const KBDLLHOOKSTRUCT)).flags.0 & 0x10 == 0 {
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
         let vk = k.vkCode;
         let msg = w.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let is_win = vk == VK_LWIN.0 as u32 || vk == VK_RWIN.0 as u32;
-        if vk == 0x2C && !WIN_DOWN.load(Ordering::Relaxed) {
+        let overlay = crate::explorer::overlay();
+        if vk == 0x2C && !overlay && !WIN_DOWN.load(Ordering::Relaxed) {
             // Imprimir pantalla
             if down {
                 capture_async();
@@ -978,6 +1065,10 @@ unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             } else {
                 WIN_DOWN.store(false, Ordering::Relaxed);
                 if WIN_ALONE.swap(false, Ordering::Relaxed) {
+                    if overlay {
+                        // una tecla "fantasma" entre apretar y soltar Windows: el menú inicio de Windows no se abre
+                        mask_key();
+                    }
                     if let Some(a) = APP.get() {
                         let a = a.clone();
                         std::thread::spawn(move || start_menu(&a));
@@ -1004,6 +1095,10 @@ unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     }
                 }
                 return LRESULT(1);
+            }
+            if overlay {
+                // Win+D, Win+E, Win+flechas, Win+Shift+S… los maneja Windows
+                return CallNextHookEx(None, code, w, l);
             }
             if shift && vk == 0x53 {
                 if down {
@@ -1040,6 +1135,17 @@ unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         }
     }
     CallNextHookEx(None, code, w, l)
+}
+
+fn mask_key() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY};
+    let key = |up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, ..Default::default() } },
+    };
+    unsafe {
+        SendInput(&[key(false), key(true)], std::mem::size_of::<INPUT>() as i32);
+    }
 }
 
 /// Tecla Windows: abre (o cierra) el menú de aplicaciones de la barra.
@@ -1102,15 +1208,24 @@ pub fn set_shell_window(w: &tauri::WebviewWindow) {
 pub fn start(app: &AppHandle) {
     ACTIVE.store(true, Ordering::Relaxed);
     let _ = APP.set(app.clone());
-    hide_minimized();
-    if let Some(d) = app.get_webview_window("desk") {
-        set_shell_window(&d);
+    let overlay = crate::explorer::overlay();
+    if overlay {
+        crate::explorer::hide();
+    } else {
+        hide_minimized();
+        if let Some(d) = app.get_webview_window("desk") {
+            set_shell_window(&d);
+        }
     }
     start_key_hook();
     ensure_windows(app);
     layout(app);
     crate::tray::start(app);
     start_watch(app.clone());
+    if overlay {
+        // con el Explorador corriendo, él mismo abre los programas de inicio
+        return;
+    }
     // los programas que arrancan con Windows los lanza el Explorador; sin él, los lanzamos nosotros
     let marker = app.path().app_data_dir().ok().map(|d| d.join("inicio-sesion.txt"));
     let boot = boot_id();

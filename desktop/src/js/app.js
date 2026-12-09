@@ -86,7 +86,7 @@ const Settings = (() => {
       label("privacidad"),
       h("div", { class: "card" }, h("div", { class: "s", style: "line-height:1.8" }, "· los países de las conexiones se calculan en la pc, con una base incluida en la app", h("br"), "· apex deck no manda datos a apextech ni a nadie: solo consulta los sitios que vos revisás, cloudflare (dns y velocidad), rdap (whois) y cisa (vulnerabilidades)", h("br"), "· los informes y el historial quedan en tu carpeta de usuario")),
       label("acerca de"),
-      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.7 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
+      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.8 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
         h("div", { class: "btns", style: "margin-top:10px" }, btn("salir de apex deck", "d", () => Apex.invoke("quit_app")))));
   }
   /** QR dibujado en un canvas (sin servicios externos: la clave nunca sale de la pc). */
@@ -138,11 +138,10 @@ const Settings = (() => {
   }
   function shellCard(sh, root) {
     const enable = () => Apex.sheet("usar apex como interfaz de windows", h("div", null,
-      h("div", { class: "s", style: "line-height:1.75" }, "apex reemplaza al explorador: escritorio, barra de tareas y menú inicio (tecla windows) pasan a ser de apex. tus programas, archivos y configuraciones no se tocan, y los programas que arrancan con windows se siguen abriendo."),
+      h("div", { class: "s", style: "line-height:1.75" }, "el escritorio, la barra y el menú de aplicaciones (tecla windows) pasan a ser de apex. el explorador de windows sigue corriendo escondido detrás, así todo funciona igual: apps de la tienda, seguridad de windows, configuración, notificaciones y atajos. tus programas, archivos y configuraciones no se tocan."),
       label("qué cambia"),
-      h("div", { class: "s", style: "line-height:1.75" }, "· la tecla windows abre el inicio de apex · win+d muestra el escritorio · win+e abre archivos", h("br"),
-        "· los íconos de bandeja de otras apps (discord, onedrive…) no se ven: abrilos desde el inicio", h("br"),
-        "· las notificaciones de windows y el centro de actividades no aparecen"),
+      h("div", { class: "s", style: "line-height:1.75" }, "· la tecla windows abre el menú de apex · los demás atajos de windows (win+d, win+e, win+flechas, win+shift+s) funcionan como siempre", h("br"),
+        "· los íconos de bandeja de tus apps aparecen en la barra de apex · win+ctrl+1…4 cambia de espacio de trabajo"),
       label("si algo sale mal"),
       h("div", { class: "s", style: "line-height:1.75" }, "· ctrl+alt+shift+e vuelve al windows de siempre al instante", h("br"),
         "· mantené shift apretado al iniciar sesión para entrar con el explorador", h("br"),
