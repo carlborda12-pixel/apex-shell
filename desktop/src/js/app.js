@@ -60,6 +60,8 @@ const Settings = (() => {
       label("tema"),
       h("div", { class: "grid" }, Object.entries(Apex.PALETTES).map(([id, p]) => h("div", { class: "card click row", style: Apex.pref.get("palette", "netrunner") === id ? `border-color:${p.primary}` : "", onclick: () => { Apex.applyPalette(id); render(root); } },
         h("div", { style: `width:34px;height:34px;border-radius:50%;background:${p.bg};border:2px solid ${p.primary};display:grid;place-items:center` }, h("div", { style: `width:12px;height:12px;border-radius:50%;background:${p.secondary}` })), h("div", { class: "t" }, p.label)))),
+      label("actualizaciones"),
+      updateCard(root),
       label("interfaz de windows"),
       shellCard(sh, root),
       label("general"),
@@ -82,6 +84,15 @@ const Settings = (() => {
       label("acerca de"),
       h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.5 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
         h("div", { class: "btns", style: "margin-top:10px" }, btn("salir de apex deck", "d", () => Apex.invoke("quit_app")))));
+  }
+  function updateCard(root) {
+    const box = h("div", { class: "card row" });
+    const paint = (u, msg) => box.replaceChildren(h("div", { class: "grow" }, h("div", { class: "t" }, u ? `versión ${u.version} disponible` : msg || "apex deck está al día"),
+      h("div", { class: "s" }, u ? "se baja de github, se verifica con su sha256 y se instala sola; apex se cierra y vuelve a abrir en unos segundos" : "se revisa sola cada 6 horas")),
+      u ? Apex.btn("instalar ahora", "p", async e => { e.target.textContent = "descargando…"; try { await Apex.invoke("update_install", { u }); } catch (err) { Apex.flash(String(err), true); e.target.textContent = "instalar ahora"; } })
+        : Apex.btn("buscar ahora", "t", async e => { e.target.textContent = "buscando…"; try { App.update = await Apex.invoke("update_check"); paint(App.update); } catch (err) { paint(null, "no se pudo revisar: " + err); } }));
+    paint(App.update);
+    return box;
   }
   function shellCard(sh, root) {
     const enable = () => Apex.sheet("usar apex como interfaz de windows", h("div", null,
@@ -172,6 +183,9 @@ const App = (() => {
     document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" ? Conns.stop() : Conns.start());
     Systems.startMonitor();
     Geo.load();
+    // actualizaciones: al rato de abrir y cada 6 h
+    const upd = async () => { try { const u = await Apex.invoke("update_check"); App.update = u; if (u && localStorage.getItem("apx_upd_told") !== u.version) { localStorage.setItem("apx_upd_told", u.version); Apex.notify(`apex deck ${u.version} disponible`, "andá a ajustes → actualizar para instalarla"); } } catch { } };
+    setTimeout(upd, 30000); setInterval(upd, 6 * 3600000);
   }
   app.go = go; app.open = open; app.init = init;
   return app;

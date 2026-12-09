@@ -8,6 +8,7 @@
   // en varias pantallas hay una barra por monitor; la principal (m=0) muestra los avisos emergentes
   const MON = +new URLSearchParams(location.search).get("m") || 0;
   const icons = new Map(), pending = new Set();
+  let wsCur = 1, allTasks = [];
   let tasks = [], sys = { online: true, battery: -1, ac: true, vol: -1, mute: false }, shield = null, mon = { up: 0, total: 0 };
 
   // ------------------------------------------------------------ ventanas abiertas
@@ -74,6 +75,7 @@
       chip(sys.online ? 0 : 3, sys.online ? "red" : "sin red", sys.online ? "conectado a internet" : "sin internet", e => netMenu(e.currentTarget), {}, true),
       chip(null, [icon(sys.mute ? "mute" : "vol"), volTxt], "volumen (rueda del mouse para cambiar)", e => volumeMenu(e.currentTarget), { onwheel: e => wheel(e) }),
       sys.battery >= 0 ? chip(sys.battery < 15 && !sys.ac ? 3 : sys.battery < 30 && !sys.ac ? 2 : null, [icon(sys.ac ? "plug" : "batt"), sys.battery + "%"], sys.ac ? "cargando" : "batería", e => batteryMenu(e.currentTarget)) : null,
+      h("button", { id: "qsb", title: "ajustes rápidos: wifi, bluetooth, brillo, captura", onclick: e => quickMenu(e.currentTarget) }, icon("sliders")),
       h("button", { id: "bell", title: "notificaciones", onclick: e => noticesMenu(e.currentTarget), oncontextmenu: e => { e.preventDefault(); Apex.pref.set("dnd", !Apex.pref.get("dnd", false)); Apex.flash(Apex.pref.get("dnd", false) ? "no molestar: activado" : "no molestar: apagado"); paintTray(); } },
         icon(Apex.pref.get("dnd", false) ? "x" : "bell"), h("span", { class: "badge" }, "")),
       h("button", { id: "clock", onclick: e => calendar(e.currentTarget) }, h("b", null, ""), h("span", null, "")),
@@ -116,9 +118,10 @@
   const item = (ic, t, fn, cls = "") => h("button", { class: "it " + cls, onclick: () => { closePanel(); fn(); } }, icon(ic), t);
 
   function taskMenu(t, anchor) {
-    openPanel(anchor, 190, [h("div", { class: "ttl ell" }, t.title.toLowerCase().slice(0, 40)),
+    openPanel(anchor, 230, [h("div", { class: "ttl ell" }, t.title.toLowerCase().slice(0, 40)),
       item("eye", "traer al frente", () => invoke("shell_window", { action: "activate", hwnd: t.hwnd })),
       item("list", "minimizar", () => invoke("shell_window", { action: "minimize", hwnd: t.hwnd })),
+      h("div", { class: "wsmove" }, h("span", null, "mover a"), ...[1, 2, 3, 4].map(n => h("button", { class: "wsb" + (n === (t.ws || 1) ? " on" : ""), onclick: () => { closePanel(); invoke("shell_ws", { action: "move", n, hwnd: t.hwnd }); } }, String(n)))),
       h("div", { class: "sep" }), item("x", "cerrar ventana", () => invoke("shell_window", { action: "close", hwnd: t.hwnd }), "d")]);
   }
   function powerMenu(anchor) {
@@ -190,6 +193,38 @@
   if (Apex.T) Apex.T.event.listen("notice", e => { notices.unshift(e.payload); notices = notices.slice(0, 100); unread++; paintBell(); toast(e.payload); });
   invoke("notices_list").then(r => { notices = r || []; paintBell(); }).catch(() => { });
 
+
+  // ------------------------------------------------------------ espacios de trabajo 1 a 4 (como kali)
+  function paintWs() {
+    const used = new Set(allTasks.map(t => t.ws || 1));
+    $("ws").replaceChildren(...[1, 2, 3, 4].map(n => h("button", { class: "wsb" + (n === wsCur ? " on" : "") + (used.has(n) ? " used" : ""), title: `espacio ${n} (win+ctrl+${n})`,
+      onclick: () => invoke("shell_ws", { action: "switch", n, hwnd: null }) }, String(n))));
+  }
+  if (Apex.T) Apex.T.event.listen("workspace", e => { wsCur = +e.payload || 1; setTasks(allTasks); paintTasks(); });
+  invoke("shell_ws", { action: "get", n: 1, hwnd: null }).then(n => { wsCur = n || 1; setTasks(allTasks); paintTasks(); }).catch(() => paintWs());
+
+  // ------------------------------------------------------------ ajustes rápidos
+  async function quickMenu(anchor) {
+    const body = h("div", { class: "qs" }, h("div", { class: "s", style: "padding:8px" }, "leyendo…"));
+    openPanel(anchor, 330, [h("div", { class: "ttl" }, "ajustes rápidos"), body]);
+    const [bri, radios] = await Promise.all([Apex.ps("bright").catch(() => -1), Apex.ps("radios").catch(() => [])]);
+    const rs = Array.isArray(radios) ? radios : [];
+    const radio = kind => rs.find(r => r.kind === kind);
+    const tile = (ic, name, on, fn, sub) => h("button", { class: "qt" + (on ? " on" : ""), onclick: fn }, icon(ic), h("span", null, name), sub ? h("small", null, sub) : null);
+    const setRadio = async (kind, on) => { try { await Apex.ps("radios", [kind, on ? "On" : "Off"]); } catch (e) { Apex.flash(String(e), true); } quickMenu(anchor); };
+    const wifi = radio("WiFi"), bt = radio("Bluetooth"), allOff = rs.length && rs.every(r => r.state !== "On");
+    body.replaceChildren(
+      h("div", { class: "qg" },
+        wifi ? tile("wifi", "wifi", wifi.state === "On", () => setRadio("WiFi", wifi.state !== "On")) : null,
+        bt ? tile("bt", "bluetooth", bt.state === "On", () => setRadio("Bluetooth", bt.state !== "On")) : null,
+        rs.length ? tile("plane", "modo avión", allOff, async () => { for (const r of rs) await Apex.ps("radios", [r.kind, allOff ? "On" : "Off"]).catch(() => { }); quickMenu(anchor); }) : null,
+        tile("camera", "captura", false, () => { closePanel(); setTimeout(() => invoke("capture").catch(e => Apex.flash(String(e), true)), 250); }, "win+shift+s"),
+        tile("bell", "no molestar", Apex.pref.get("dnd", false), () => { Apex.pref.set("dnd", !Apex.pref.get("dnd", false)); paintTray(); quickMenu(anchor); }),
+        tile("gear", "configuración", false, () => { closePanel(); Apex.openUri("ms-settings:"); })),
+      bri >= 0 ? h("div", { class: "qb" }, icon("sun"), (() => { const r = h("input", { type: "range", min: 0, max: 100, value: bri }); let t = 0;
+        r.oninput = () => { clearTimeout(t); t = setTimeout(() => Apex.ps("bright", [r.value]).catch(() => { }), 150); }; return r; })()) : h("div", { class: "s", style: "padding:6px 8px" }, "brillo: esta pantalla no permite cambiarlo desde windows"));
+  }
+
   // ------------------------------------------------------------ paneles de la bandeja
   const row = (left, right, cls = "") => h("div", { class: "kvr " + cls }, h("span", null, left), h("b", null, right));
   function shieldMenu(anchor) {
@@ -252,14 +287,14 @@
     }
     return apps.sort((a, b) => a.n.localeCompare(b.n, "es"));
   };
-  const SYS = [["archivos", "folder", "files"], ["terminal", "term", "terminal"], ["administrador de tareas", "cpu", "taskmgr"], ["panel de control", "gear", "control"]];
+  const SYS = [["archivos", "folder", "files"], ["terminal", "term", "terminal"], ["administrador de tareas", "cpu", "taskmgr"], ["panel de control", "gear", "control"], ["captura de pantalla", "camera", "capture"]];
   async function startMenu() {
     if (panel.classList.contains("wk")) return closePanel();
     const apps = await loadApps(), items = h("div", { class: "items" }), cats = h("div", { class: "cats" });
     const run = fn => () => { closePanel(); fn(); };
     const appRow = a => h("button", { class: "row2", onclick: run(() => Apex.openApp(a.id, a.n).catch(e => Apex.flash(String(e), true))) }, glyph(a.n), h("span", { class: "nm" }, a.n));
     const toolRow = x => h("button", { class: "row2", onclick: run(() => invoke("show_main", { page: x.to })) }, icon(x.ic), h("span", { class: "nm" }, x.n), x.cat ? h("span", { class: "c" }, x.cat.slice(0, 2)) : null);
-    const sysRow = ([n, ic, t]) => h("button", { class: "row2", onclick: run(() => invoke("open_target", { kind: "sys", target: t })) }, icon(ic), h("span", { class: "nm" }, n));
+    const sysRow = ([n, ic, t]) => h("button", { class: "row2", onclick: run(() => t === "capture" ? setTimeout(() => invoke("capture"), 250) : invoke("open_target", { kind: "sys", target: t })) }, icon(ic), h("span", { class: "nm" }, n));
     const groups = [
       ["★", "favoritas", "eye", () => { const p = pins(); return p.length ? p.map(appRow) : [h("div", { class: "s", style: "padding:10px" }, "fijá apps con ctrl+enter en el lanzador (alt+espacio)")]; }],
       ["∗", "todas las apps", "list", () => apps.map(appRow)],
@@ -292,8 +327,9 @@
   if (Apex.T) Apex.T.event.listen("start-menu", () => startMenu());
   $("peek").onclick = () => invoke("shell_desktop");
   let pendingPaint = 0;
-  if (Apex.T) Apex.T.event.listen("tasks", e => { tasks = e.payload || []; if (!pendingPaint) pendingPaint = requestAnimationFrame(() => { pendingPaint = 0; paintTasks(); }); });
-  invoke("shell_tasks").then(t => { tasks = t || []; paintTasks(); }).catch(() => { });
+  const setTasks = list => { allTasks = list || []; tasks = allTasks.filter(t => (t.ws || 1) === wsCur); paintWs(); };
+  if (Apex.T) Apex.T.event.listen("tasks", e => { setTasks(e.payload); if (!pendingPaint) pendingPaint = requestAnimationFrame(() => { pendingPaint = 0; paintTasks(); }); });
+  invoke("shell_tasks").then(t => { setTasks(t); paintTasks(); }).catch(() => { });
   paintPins(); paintTray(); refreshSys(); refreshStore();
   setInterval(tickClock, 10000); setInterval(refreshSys, 20000); setInterval(refreshStore, 60000);
   document.addEventListener("contextmenu", e => e.preventDefault());

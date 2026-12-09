@@ -1,13 +1,13 @@
 //! Actualización automática desde GitHub Releases (las versiones "deck-v…").
 //! Solo se aceptan descargas del repositorio de ApexTech y el instalador se verifica con su sha256.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::os::windows::process::CommandExt;
 
 const API: &str = "https://api.github.com/repos/carlborda12-pixel/apex-shell/releases?per_page=30";
 const DL_PREFIX: &str = "https://github.com/carlborda12-pixel/apex-shell/releases/download/";
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Update {
     pub version: String,
     pub tag: String,
@@ -31,7 +31,8 @@ fn client() -> Result<reqwest::Client, String> {
 
 /// Busca una versión más nueva que la instalada. None = ya está al día.
 pub async fn check(current: &str) -> Result<Option<Update>, String> {
-    let rels: serde_json::Value = client()?.get(API).send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+    let txt = client()?.get(API).send().await.map_err(|e| e.to_string())?.text().await.map_err(|e| e.to_string())?;
+    let rels: serde_json::Value = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
     let mut best: Option<Update> = None;
     for r in rels.as_array().cloned().unwrap_or_default() {
         let tag = r["tag_name"].as_str().unwrap_or("");
