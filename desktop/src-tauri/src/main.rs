@@ -118,6 +118,11 @@ fn show_main(app: AppHandle, page: Option<String>) {
 }
 
 #[tauri::command]
+fn launcher_toggle(app: AppHandle) {
+    toggle_launcher(&app);
+}
+
+#[tauri::command]
 fn hide_launcher(app: AppHandle) {
     if let Some(l) = app.get_webview_window("launcher") {
         let _ = l.hide();
@@ -369,7 +374,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             run_ps, http, speed_down, speed_up, latency, notify, pick_file, open_target, autostart, store_get, store_set, show_main,
-            hide_launcher, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
+            hide_launcher, launcher_toggle, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
             shell_power, shell_status, shell_enable, shell_disable, net_conns
         ])
         .build(tauri::generate_context!())

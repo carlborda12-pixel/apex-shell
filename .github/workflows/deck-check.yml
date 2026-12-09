@@ -28,4 +28,8 @@ jobs:
           key: deckcheck-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
           restore-keys: deckcheck-${{ runner.os }}-
       - name: cargo check
-        run: cargo check --message-format short 2>&1 | Select-String -Pattern "^(error|warning: unused)|^src" | Select-Object -First 80; cargo check --quiet
+        shell: pwsh
+        run: |
+          cargo check --message-format short 2>&1 | Tee-Object -Variable out | Out-Null
+          $out | Where-Object { "$_" -match '^(src|error)' } | Select-Object -First 120
+          cargo check --quiet
