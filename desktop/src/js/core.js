@@ -77,6 +77,8 @@ const Apex = (() => {
 
   const ICONS = {
     home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+    term: "M3 5h18v14H3zM7 9.5l3 2.5-3 2.5M12.5 15h5",
+    folder: "M3 6h6l2 2h10v11H3z",
     vol: "M4 9h4l5-4v14l-5-4H4zM16 9.5a3.5 3.5 0 0 1 0 5M18.5 7a7 7 0 0 1 0 10",
     mute: "M4 9h4l5-4v14l-5-4H4zM16.5 9.5l5 5M21.5 9.5l-5 5",
     batt: "M3 8h15v8H3zM20 11v2M6 11h6v2H6z",
@@ -120,7 +122,16 @@ const Apex = (() => {
   const loading = (msg = "analizando…") => h("div", { class: "center" }, h("div", { class: "spin" }), h("div", { class: "s" }, msg));
   const label = t => h("div", { class: "label" }, t);
   const btn = (t, kind, fn) => h("button", { class: "act " + (kind || ""), onclick: fn }, t);
-  const head = (title, kana, ...extra) => h("div", { class: "head" }, h("h1", null, title), h("span", { class: "kana" }, kana), h("div", { class: "grow" }), ...extra);
+  /** Título de página como prompt de kali:  ┌──(usuario㉿apex)-[~/página]  └─$ página */
+  const head = (title, kana, ...extra) => {
+    const user = (localStorage.getItem("apx_user") || "apex").toLowerCase().replace(/[^a-z0-9._-]/g, "") || "apex";
+    const path = "~/" + String(title).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return h("div", { class: "head kali" },
+      h("div", { class: "pr" },
+        h("div", { class: "l1" }, h("span", { class: "b" }, "┌──("), h("span", { class: "u" }, user + "㉿apex"), h("span", { class: "b" }, ")-["), h("span", { class: "p" }, path), h("span", { class: "b" }, "]")),
+        h("div", { class: "l2" }, h("span", { class: "b" }, "└─"), h("span", { class: "u" }, "$ "), h("h1", null, title), h("span", { class: "kana" }, kana))),
+      h("div", { class: "grow" }), ...extra);
+  };
 
   let flashT = 0;
   function flash(msg, err = false) {

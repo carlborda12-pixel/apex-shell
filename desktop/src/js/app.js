@@ -70,7 +70,7 @@ const Settings = (() => {
       label("privacidad"),
       h("div", { class: "card" }, h("div", { class: "s", style: "line-height:1.8" }, "· los países de las conexiones se calculan en la pc, con una base incluida en la app", h("br"), "· apex deck no manda datos a apextech ni a nadie: solo consulta los sitios que vos revisás, cloudflare (dns y velocidad), rdap (whois) y cisa (vulnerabilidades)", h("br"), "· los informes y el historial quedan en tu carpeta de usuario")),
       label("acerca de"),
-      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.1 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
+      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.2 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
         h("div", { class: "btns", style: "margin-top:10px" }, btn("salir de apex deck", "d", () => Apex.invoke("quit_app")))));
   }
   function shellCard(sh, root) {
@@ -101,9 +101,15 @@ const App = (() => {
   const { h, icon } = Apex;
   const PAGES = [["home", "inicio", "home", Home], ["shield", "escudo", "shield", Shield], ["conns", "conexiones", "globe", Conns], ["lab", "laboratorio", "flask", Lab], ["systems", "mis sistemas", "radar", Systems], ["settings", "ajustes", "gear", Settings]];
   const app = { page: "home" };
+  /** Destino del menú: "shield", "lab", "lab:dns"… */
+  function open(to) {
+    const [p, arg] = String(to).split(":");
+    go(p); if (p === "lab" && arg) Lab.open(document.getElementById("page"), arg);
+    closeMenu();
+  }
   function go(id) {
     app.page = id;
-    for (const b of document.querySelectorAll("#nav button[data-p]")) b.classList.toggle("on", b.dataset.p === id);
+    for (const b of document.querySelectorAll("#top .ws button")) b.classList.toggle("on", b.dataset.p === id);
     const page = document.getElementById("page");
     page.className = "page"; void page.offsetWidth; page.className = "page";
     if (id === "lab") Lab.reset(); if (id === "systems") Systems.reset();
@@ -111,21 +117,50 @@ const App = (() => {
     P[3].render(page);
     document.getElementById("main").scrollTop = 0;
   }
+
+  // ---------------------------------------------------------- menú de aplicaciones (categorías numeradas, submenú al pasar)
+  const menu = () => document.getElementById("appmenu");
+  function closeMenu() { menu().classList.remove("open"); document.getElementById("mbtn")?.classList.remove("on"); }
+  function openMenu() {
+    const m = menu(), sub = h("div", { class: "sub" });
+    const show = (cat, row) => {
+      for (const r of m.querySelectorAll(".cat")) r.classList.toggle("on", r === row);
+      sub.replaceChildren(h("div", { class: "st" }, `${cat[0]} - ${cat[1]}`), ...cat[3].map(([n, ic, to]) => h("button", { class: "mi", onclick: () => open(to) }, icon(ic), n)));
+    };
+    const cats = ApexMenu.map(c => { const row = h("button", { class: "cat", onmouseenter: () => show(c, row), onclick: () => show(c, row) }, h("span", { class: "num" }, c[0]), icon(c[2]), h("span", { class: "grow" }, c[1]), h("span", { class: "ar" }, "›")); return row; });
+    const q = h("input", { class: "field", placeholder: "buscar herramienta…", oninput: () => {
+      const t = q.value.trim().toLowerCase(); if (!t) return show(ApexMenu[0], cats[0]);
+      for (const r of cats) r.classList.remove("on");
+      sub.replaceChildren(h("div", { class: "st" }, "resultados"), ...ApexMenuItems.filter(x => (x.n + " " + x.cat).toLowerCase().includes(t)).map(x => h("button", { class: "mi", onclick: () => open(x.to) }, icon(x.ic), x.n, h("span", { class: "c" }, x.cat))));
+    }, onkeydown: e => { if (e.key === "Enter") sub.querySelector(".mi")?.click(); if (e.key === "Escape") closeMenu(); } });
+    m.replaceChildren(h("div", { class: "cats" }, h("div", { class: "q" }, q), ...cats, h("div", { class: "sep" }), h("button", { class: "cat", onclick: () => open("settings") }, h("span", { class: "num" }, "··"), icon("gear"), h("span", { class: "grow" }, "ajustes"))), sub);
+    show(ApexMenu[0], cats[0]); m.classList.add("open"); document.getElementById("mbtn").classList.add("on"); setTimeout(() => q.focus(), 20);
+  }
+  document.addEventListener("mousedown", e => { if (!e.target.closest("#appmenu,#mbtn")) closeMenu(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+
   function init() {
     Apex.applyPalette(Apex.pref.get("palette", "netrunner"));
-    const nav = document.getElementById("nav");
-    nav.append(h("div", { class: "brand" }, "apex", h("span", null, "//"), "deck"),
-      ...PAGES.map(([id, t, ic]) => h("button", { "data-p": id, onclick: () => go(id) }, icon(ic), t)),
-      h("div", { class: "foot" }, h("b", null, "alt+espacio"), " lanzador", h("br"), "apextech · posadas"));
-    if (Apex.T) Apex.T.event.listen("goto", e => { const [p, arg] = String(e.payload).split(":"); go(p); if (p === "lab" && arg) Lab.open(document.getElementById("page"), arg); });
+    const clock = h("div", { class: "clk mono" });
+    const tickC = () => { const d = new Date(); clock.textContent = d.toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "short" }).replace(/\./g, "") + "  " + d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }); };
+    tickC(); setInterval(tickC, 10000);
+    const stat = h("div", { class: "st mono" });
+    const tickS = () => { const sc = Shield.score(); stat.replaceChildren(h("span", { style: `color:${sc == null ? Apex.P.muted : sc >= 80 ? Apex.P.primary : sc >= 55 ? Apex.P.accent : Apex.P.danger}` }, "◉ " + (sc ?? "--")), "  ⇅ " + Conns.count()); };
+    setInterval(tickS, 5000);
+    document.getElementById("top").append(
+      h("button", { id: "mbtn", class: "mbtn", onclick: () => menu().classList.contains("open") ? closeMenu() : openMenu() }, h("span", { class: "logo" }, "◢"), "aplicaciones", h("span", { class: "ar" }, "▾")),
+      h("div", { class: "quick" }, [["shield", "shield", "escudo"], ["globe", "conns", "conexiones"], ["flask", "lab", "laboratorio"], ["radar", "systems", "mis sistemas"]].map(([ic, p, t]) => h("button", { title: t, onclick: () => go(p) }, icon(ic)))),
+      h("div", { class: "ws" }, PAGES.map(([id, t], i) => h("button", { "data-p": id, title: t, onclick: () => go(id) }, h("b", null, String(i + 1)), h("span", null, t)))),
+      h("div", { class: "grow" }), stat, clock);
+    if (Apex.T) Apex.T.event.listen("goto", e => open(String(e.payload)));
     go("home");
-    Shield.scan().then(() => { if (app.page === "home") go("home"); });
+    Shield.scan().then(() => { tickS(); const u = Shield.data()?.user; if (u) localStorage.setItem("apx_user", u); if (app.page === "home") go("home"); });
     Conns.start();
     document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" ? Conns.stop() : Conns.start());
     Systems.startMonitor();
     Geo.load();
   }
-  app.go = go; app.init = init;
+  app.go = go; app.open = open; app.init = init;
   return app;
 })();
 

@@ -1,11 +1,11 @@
 /* barra de tareas de apex: sin animaciones permanentes, solo transiciones al pasar el mouse */
 html, body.shellbar { background: transparent; }
 body.shellbar { display: block; overflow: hidden; }
-#bar { position: fixed; left: 0; right: 0; bottom: 0; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 0 0 8px;
-  background: color-mix(in srgb, var(--bg) 94%, transparent); border-top: 1px solid var(--line2); }
-#bar button { background: none; border: 1px solid transparent; border-radius: 10px; color: var(--text); cursor: pointer; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+#bar { position: fixed; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 0 0 8px;
+  background: color-mix(in srgb, var(--surface) 92%, black); border-bottom: 1px solid var(--line2); font-family: var(--mono); }
+#bar button { background: none; border: 1px solid transparent; border-radius: 6px; color: var(--text); cursor: pointer; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
 #bar button:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
-#start { font-size: 12px; letter-spacing: .18em; color: var(--primary) !important; border-color: var(--line2) !important; }
+#start { font-size: 12px; font-weight: 700; letter-spacing: .06em; border-radius: 6px !important; color: var(--primary) !important; border-color: var(--line2) !important; }
 #start .logo { font-size: 15px; }
 #pins, #tasks, #tray { display: flex; align-items: center; gap: 4px; }
 #pins:not(:empty) { padding-right: 6px; border-right: 1px solid var(--line); }
@@ -13,7 +13,7 @@ body.shellbar { display: block; overflow: hidden; }
 .tk { min-width: 44px; max-width: 190px; flex: 0 1 190px; position: relative; justify-content: flex-start; }
 .tk .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; min-width: 0; }
 .tk canvas, .tk .gl { width: 20px; height: 20px; flex: none; }
-.tk::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 1px; height: 2px; border-radius: 2px; background: var(--muted); }
+.tk::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 0; height: 2px; border-radius: 2px; background: var(--muted); }
 .tk.on { background: color-mix(in srgb, var(--primary) 11%, transparent) !important; border-color: var(--line2) !important; }
 .tk.on::after { left: 16%; right: 16%; background: var(--primary); box-shadow: 0 0 8px var(--primary); }
 .tk.min .nm { color: var(--muted); }
@@ -28,8 +28,8 @@ body.shellbar { display: block; overflow: hidden; }
 #clock span { font-size: 10px; color: var(--muted); }
 #peek { width: 8px; padding: 0 !important; height: 44px !important; border-radius: 0 !important; border-left: 1px solid var(--line) !important; }
 
-/* menús que se abren hacia arriba (la ventana de la barra crece mientras están abiertos) */
-#panel { position: fixed; bottom: 52px; display: none; width: 300px; background: var(--surface); border: 1px solid var(--line2); border-radius: 16px; padding: 10px;
+/* menús que se abren hacia abajo (la ventana de la barra crece mientras están abiertos) */
+#panel { position: fixed; top: 50px; display: none; width: 300px; background: var(--surface); border: 1px solid var(--line2); border-radius: 0 0 14px 14px; padding: 10px; font-family: var(--mono);
   box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 #panel.open { display: block; }
 #panel .ttl { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--muted); padding: 4px 8px 8px; }
@@ -44,3 +44,28 @@ body.shellbar { display: block; overflow: hidden; }
 .cal .h { color: var(--muted); font-size: 10px; }
 .cal .o { color: color-mix(in srgb, var(--muted) 50%, transparent); }
 .cal .t { background: var(--primary); color: var(--bg); font-weight: 700; }
+
+#quick { display: flex; gap: 0; padding: 0 4px; border-left: 1px solid var(--line); }
+#quick button { padding: 0 8px; color: var(--muted); } #quick svg { width: 16px; height: 16px; }
+.tk .nm { font-family: var(--sans); }
+
+/* menú inicio estilo whisker: buscador arriba, apps a la izquierda, categorías a la derecha, sesión abajo */
+#panel.wk { width: 640px; padding: 0; }
+.wk .top { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.wk .who { font-size: 12px; white-space: nowrap; } .wk .who .b { color: var(--secondary); } .wk .who .u { color: var(--primary); font-weight: 700; }
+.wk .top input { flex: 1; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; outline: none; font-family: var(--mono); font-size: 12.5px; }
+.wk .mid { display: flex; height: 410px; }
+.wk .items { flex: 1; overflow-y: auto; padding: 6px; }
+.wk .cats { width: 250px; border-left: 1px solid var(--line); overflow-y: auto; padding: 6px; }
+.wk .row2 { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 7px; background: none; border: 0; cursor: pointer; text-align: left; font-size: 12.5px; color: var(--text); }
+.wk .row2 svg { width: 15px; height: 15px; color: var(--primary); flex: none; }
+.wk .row2 .gl { width: 22px; height: 22px; font-size: 10px; }
+.wk .row2 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.wk .row2 .num { color: var(--secondary); width: 18px; flex: none; }
+.wk .row2:hover, .wk .row2.on { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+.wk .row2 .c { color: var(--muted); font-size: 10px; }
+.wk .bot { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.wk .bot .grow { flex: 1; color: var(--muted); font-size: 11px; padding-left: 4px; }
+.wk .bot button { width: 34px; height: 32px; display: grid; place-items: center; background: none; border: 1px solid transparent; border-radius: 7px; cursor: pointer; color: var(--muted); }
+.wk .bot button:hover { color: var(--primary); border-color: var(--line2); }
+.wk .bot svg { width: 16px; height: 16px; }

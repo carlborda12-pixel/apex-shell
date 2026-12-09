@@ -161,19 +161,20 @@ fn screen() -> (i32, i32) {
     unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
 }
 
-static WORK: Mutex<(i32, i32)> = Mutex::new((0, 0));
+static WORK: Mutex<(i32, i32, i32)> = Mutex::new((0, 0, 0));
 
-fn set_work_area(bottom: i32) {
+/// Área de trabajo = pantalla menos la barra (arriba, como el panel de kali).
+fn set_work_area(top: i32, bottom: i32) {
     let (w, _) = screen();
     {
         // solo se avisa a Windows si cambió (abrir un menú de la barra no mueve las ventanas)
         let mut last = WORK.lock().unwrap();
-        if *last == (w, bottom) {
+        if *last == (w, top, bottom) {
             return;
         }
-        *last = (w, bottom);
+        *last = (w, top, bottom);
     }
-    let mut r = RECT { left: 0, top: 0, right: w, bottom };
+    let mut r = RECT { left: 0, top, right: w, bottom };
     unsafe {
         let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut RECT as *mut c_void), SPIF_SENDCHANGE);
     }
@@ -181,25 +182,25 @@ fn set_work_area(bottom: i32) {
 
 pub fn full_work_area() {
     let (_, h) = screen();
-    set_work_area(h);
+    set_work_area(0, h);
 }
 
-/// Acomoda barra (abajo, siempre arriba) y escritorio (atrás de todo) al tamaño de la pantalla.
+/// Acomoda barra (arriba, siempre visible) y escritorio (atrás de todo) al tamaño de la pantalla.
 pub fn layout(app: &AppHandle) {
     let (w, h) = screen();
     let scale = app.get_webview_window("bar").and_then(|b| b.scale_factor().ok()).unwrap_or(1.0);
     let bh = (BAR_H * scale).round() as i32;
     let extra = (PANEL.load(Ordering::Relaxed) as f64 * scale).round() as i32;
     if let Some(b) = app.get_webview_window("bar") {
+        let _ = b.set_position(PhysicalPosition::new(0, 0));
         let _ = b.set_size(PhysicalSize::new(w as u32, (bh + extra) as u32));
-        let _ = b.set_position(PhysicalPosition::new(0, h - bh - extra));
     }
     if let Some(d) = app.get_webview_window("desk") {
-        let _ = d.set_position(PhysicalPosition::new(0, 0));
+        let _ = d.set_position(PhysicalPosition::new(0, bh));
         let _ = d.set_size(PhysicalSize::new(w as u32, (h - bh) as u32));
         send_to_back(&d);
     }
-    set_work_area(h - bh);
+    set_work_area(bh, h);
 }
 
 pub fn send_to_back(w: &tauri::WebviewWindow) {
@@ -210,9 +211,9 @@ pub fn send_to_back(w: &tauri::WebviewWindow) {
     }
 }
 
-/// La barra crece hacia arriba para mostrar un menú (apagado, ventana) y después vuelve.
+/// La barra crece hacia abajo para mostrar un menú (apagado, ventana) y después vuelve.
 pub fn bar_panel(app: &AppHandle, px: u32) {
-    PANEL.store(px.min(480), Ordering::Relaxed);
+    PANEL.store(px.min(640), Ordering::Relaxed);
     layout(app);
 }
 
@@ -552,7 +553,7 @@ unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 if WIN_ALONE.swap(false, Ordering::Relaxed) {
                     if let Some(a) = APP.get() {
                         let a = a.clone();
-                        std::thread::spawn(move || crate::toggle_launcher(&a));
+                        std::thread::spawn(move || start_menu(&a));
                     }
                 }
             }
@@ -572,6 +573,14 @@ unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         }
     }
     CallNextHookEx(None, code, w, l)
+}
+
+/// Tecla Windows: abre (o cierra) el menú de aplicaciones de la barra.
+pub fn start_menu(app: &AppHandle) {
+    if let Some(b) = app.get_webview_window("bar") {
+        let _ = b.set_focus();
+    }
+    let _ = app.emit_to("bar", "start-menu", ());
 }
 
 fn start_key_hook() {

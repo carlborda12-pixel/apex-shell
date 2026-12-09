@@ -82,15 +82,15 @@
 
   // ------------------------------------------------------------ menús (la ventana crece hacia arriba mientras están abiertos)
   const panel = $("panel");
-  async function openPanel(anchor, height, content) {
+  async function openPanel(anchor, height, content, cls = "") {
     await invoke("shell_bar_panel", { px: height + 20 });
-    panel.replaceChildren(...[].concat(content)); panel.classList.add("open");
+    panel.className = cls; panel.replaceChildren(...[].concat(content)); panel.classList.add("open");
     const r = anchor.getBoundingClientRect(), w = panel.offsetWidth;
-    panel.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+    panel.style.left = (cls === "wk" ? 0 : Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))) + "px";
   }
-  function closePanel() { if (!panel.classList.contains("open")) return; panel.classList.remove("open"); invoke("shell_bar_panel", { px: 0 }); }
-  document.addEventListener("mousedown", e => { if (!panel.contains(e.target) && !e.target.closest("#tray,#tasks")) closePanel(); });
-  window.addEventListener("blur", closePanel);
+  function closePanel() { if (!panel.classList.contains("open")) return; panel.className = ""; invoke("shell_bar_panel", { px: 0 }); }
+  document.addEventListener("mousedown", e => { if (!panel.contains(e.target) && !e.target.closest("#tray,#tasks,#start")) closePanel(); });
+  window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) closePanel(); }, 80));
   document.addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
   const item = (ic, t, fn, cls = "") => h("button", { class: "it " + cls, onclick: () => { closePanel(); fn(); } }, icon(ic), t);
 
@@ -124,8 +124,53 @@
     openPanel(anchor, 320, [h("div", { class: "ttl" }, now.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).toLowerCase()), h("div", { class: "cal" }, cells)]);
   }
 
+  // ------------------------------------------------------------ menú de aplicaciones (estilo whisker de kali)
+  const loadApps = async () => {
+    let apps = []; try { apps = JSON.parse(localStorage.getItem("apx_apps") || "[]"); } catch { }
+    if (!apps.length || Date.now() - (+localStorage.getItem("apx_apps_at") || 0) > 86400000) {
+      try { const r = await Apex.ps("apps"); apps = (Array.isArray(r) ? r : []).filter(a => a.n && a.id && !/uninstall|desinstalar|readme|léame|help/i.test(a.n));
+        localStorage.setItem("apx_apps", JSON.stringify(apps)); localStorage.setItem("apx_apps_at", Date.now()); } catch { }
+    }
+    return apps.sort((a, b) => a.n.localeCompare(b.n, "es"));
+  };
+  const SYS = [["archivos", "folder", "files"], ["terminal", "term", "terminal"], ["administrador de tareas", "cpu", "taskmgr"], ["panel de control", "gear", "control"]];
+  async function startMenu() {
+    if (panel.classList.contains("wk")) return closePanel();
+    const apps = await loadApps(), items = h("div", { class: "items" }), cats = h("div", { class: "cats" });
+    const run = fn => () => { closePanel(); fn(); };
+    const appRow = a => h("button", { class: "row2", onclick: run(() => Apex.openApp(a.id).catch(e => Apex.flash(String(e), true))) }, glyph(a.n), h("span", { class: "nm" }, a.n));
+    const toolRow = x => h("button", { class: "row2", onclick: run(() => invoke("show_main", { page: x.to })) }, icon(x.ic), h("span", { class: "nm" }, x.n), x.cat ? h("span", { class: "c" }, x.cat.slice(0, 2)) : null);
+    const sysRow = ([n, ic, t]) => h("button", { class: "row2", onclick: run(() => invoke("open_target", { kind: "sys", target: t })) }, icon(ic), h("span", { class: "nm" }, n));
+    const groups = [
+      ["★", "favoritas", "eye", () => { const p = pins(); return p.length ? p.map(appRow) : [h("div", { class: "s", style: "padding:10px" }, "fijá apps con ctrl+enter en el lanzador (alt+espacio)")]; }],
+      ["∗", "todas las apps", "list", () => apps.map(appRow)],
+      ...ApexMenu.map(([num, cat, ic, list]) => [num, cat, ic, () => list.map(([n, ic2, to]) => toolRow({ n, ic: ic2, to }))]),
+      ["··", "sistema", "cpu", () => SYS.map(sysRow)],
+    ];
+    const show = (g, row) => { for (const r of cats.children) r.classList.toggle("on", r === row); items.replaceChildren(...g[3]()); items.scrollTop = 0; };
+    cats.replaceChildren(...groups.map(g => { const row = h("button", { class: "row2", onmouseenter: () => show(g, row), onclick: () => show(g, row) }, h("span", { class: "num" }, g[0]), h("span", { class: "nm" }, g[1])); return row; }));
+    const q = h("input", { placeholder: "buscar apps y herramientas…", oninput: () => {
+      const t = q.value.trim().toLowerCase(); if (!t) return show(groups[0], cats.children[0]);
+      for (const r of cats.children) r.classList.remove("on");
+      items.replaceChildren(...apps.filter(a => a.n.toLowerCase().includes(t)).slice(0, 30).map(appRow), ...ApexMenuItems.filter(x => (x.n + x.cat).toLowerCase().includes(t)).map(toolRow), ...SYS.filter(x => x[0].includes(t)).map(sysRow));
+    }, onkeydown: e => { if (e.key === "Enter") items.querySelector(".row2")?.click(); if (e.key === "Escape") closePanel(); } });
+    const user = (localStorage.getItem("apx_user") || "apex").toLowerCase();
+    const pw = a => () => { closePanel(); invoke("shell_power", { action: a }).catch(e => Apex.flash(String(e), true)); };
+    const bb = (ic, t, fn) => h("button", { title: t, onclick: fn }, icon(ic));
+    await openPanel($("start"), 520, [
+      h("div", { class: "top" }, h("div", { class: "who" }, h("span", { class: "b" }, "("), h("span", { class: "u" }, user + "㉿apex"), h("span", { class: "b" }, ")")), q),
+      h("div", { class: "mid" }, items, cats),
+      h("div", { class: "bot" }, h("div", { class: "grow" }, `${apps.length} apps · ${ApexMenuItems.length} herramientas`),
+        bb("gear", "ajustes de apex", run(() => invoke("show_main", { page: "settings" }))), bb("lock", "bloquear", pw("lock")), bb("clock", "suspender", pw("sleep")),
+        bb("user", "cerrar sesión", pw("logoff")), bb("scan", "reiniciar", pw("restart")), bb("power", "apagar", pw("shutdown")))], "wk");
+    show(groups[pins().length ? 0 : 2], cats.children[pins().length ? 0 : 2]); setTimeout(() => q.focus(), 30);
+  }
+
   // ------------------------------------------------------------ arranque
-  $("start").onclick = () => invoke("launcher_toggle");
+  $("start").onclick = () => startMenu();
+  $("quick").replaceChildren(...SYS.slice(0, 2).map(([n, ic, t]) => h("button", { title: n, onclick: () => invoke("open_target", { kind: "sys", target: t }) }, icon(ic))),
+    h("button", { title: "panel de apex", onclick: () => invoke("show_main", { page: "home" }) }, icon("shield")));
+  if (Apex.T) Apex.T.event.listen("start-menu", () => startMenu());
   $("peek").onclick = () => invoke("shell_desktop");
   if (Apex.T) Apex.T.event.listen("tasks", e => { tasks = e.payload || []; paintTasks(); });
   invoke("shell_tasks").then(t => { tasks = t || []; paintTasks(); }).catch(() => { });
