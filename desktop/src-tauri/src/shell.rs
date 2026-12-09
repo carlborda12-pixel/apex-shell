@@ -773,7 +773,7 @@ fn hide_minimized() {
         let mut mm = MINIMIZEDMETRICS { cbSize: std::mem::size_of::<MINIMIZEDMETRICS>() as u32, ..Default::default() };
         let p = Some(&mut mm as *mut MINIMIZEDMETRICS as *mut c_void);
         let _ = SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, mm.cbSize, p, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-        mm.iArrange = MINIMIZEDMETRICS_ARRANGE(mm.iArrange.0 | ARW_HIDE.0);
+        mm.iArrange = MINIMIZEDMETRICS_ARRANGE(mm.iArrange.0 | ARW_HIDE);
         let _ = SystemParametersInfoW(SPI_SETMINIMIZEDMETRICS, mm.cbSize, p, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
     }
     // las que ya estaban minimizadas se vuelven a minimizar para que se escondan
