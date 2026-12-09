@@ -79,3 +79,23 @@ body.shellbar { display: block; overflow: hidden; }
 #panel .nets { max-height: 230px; overflow-y: auto; }
 #panel .it.on { color: var(--primary); } #panel .it .sig { width: 30px; color: var(--primary); letter-spacing: -2px; } #panel .it .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #panel .field { width: 100%; padding: 8px 10px; }
+
+#systray { display: flex; align-items: center; gap: 0; padding: 0 4px; border-left: 1px solid var(--line); }
+#systray:empty { display: none; }
+#systray .ti { width: 30px; padding: 0 !important; justify-content: center; }
+#systray canvas, #systray .gl { width: 18px; height: 18px; }
+#bell { position: relative; }
+#bell .badge { position: absolute; top: 3px; right: 2px; min-width: 14px; height: 14px; border-radius: 7px; background: var(--danger); color: #fff; font-size: 9px; font-weight: 700; display: none; place-items: center; padding: 0 3px; }
+#bell.has .badge { display: grid; }
+#panel .nlist { max-height: 430px; overflow-y: auto; }
+#panel .nt { position: relative; padding: 8px 30px 8px 10px; border-radius: 10px; margin-bottom: 4px; background: color-mix(in srgb, var(--primary) 5%, transparent); }
+#panel .na { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--muted); } #panel .na b { color: var(--secondary); font-weight: 700; }
+#panel .nh { font-size: 12.5px; font-weight: 700; margin-top: 3px; } #panel .nb { font-size: 12px; color: var(--text); margin-top: 2px; line-height: 1.4; user-select: text; word-break: break-word; }
+#panel .nb.clip { max-height: 2.8em; overflow: hidden; }
+#panel .nx { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 6px; }
+#panel .nx:hover { color: var(--danger); }
+#panel.toastp { width: 340px; padding: 6px; } #panel .toast { cursor: pointer; } #panel.toastp .nt { margin: 0; padding-right: 10px; }
+
+#tray .tx { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 1700px) { #tray .tx.opt { display: none; } #pins .pin:nth-child(n+5) { display: none; } }
+@media (max-width: 1400px) { #pins .pin:nth-child(n+3) { display: none; } #quick button:nth-child(3) { display: none; } .tk { min-width: 64px; } }

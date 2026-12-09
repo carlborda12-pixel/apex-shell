@@ -5,6 +5,8 @@
   const { h, icon, invoke } = Apex;
   Apex.applyPalette(Apex.pref.get("palette", "netrunner"));
   const $ = id => document.getElementById(id);
+  // en varias pantallas hay una barra por monitor; la principal (m=0) muestra los avisos emergentes
+  const MON = +new URLSearchParams(location.search).get("m") || 0;
   const icons = new Map(), pending = new Set();
   let tasks = [], sys = { online: true, battery: -1, ac: true, vol: -1, mute: false }, shield = null, mon = { up: 0, total: 0 };
 
@@ -59,23 +61,25 @@
 
   // ------------------------------------------------------------ bandeja propia: escudo, sistemas, red, volumen, batería, reloj
   const levelCol = l => l === 0 ? Apex.P.primary : l === 2 ? Apex.P.accent : l === 3 ? Apex.P.danger : Apex.P.muted;
-  function chip(dotLvl, text, title, onclick, extra) {
-    return h("button", { title, onclick, ...extra }, dotLvl == null ? null : h("div", { class: "dot", style: `background:${levelCol(dotLvl)}` }), text);
+  function chip(dotLvl, text, title, onclick, extra, opt) {
+    return h("button", { title, onclick, ...extra }, dotLvl == null ? null : h("div", { class: "dot", style: `background:${levelCol(dotLvl)}` }), h("span", { class: "tx" + (opt ? " opt" : "") }, text));
   }
   function paintTray() {
     const sl = shield == null ? null : shield.score >= 80 ? 0 : shield.score >= 55 ? 2 : 3;
     const ml = !mon.total ? null : mon.up < mon.total ? 3 : 0;
     const volTxt = sys.vol < 0 ? "--" : sys.mute ? "mudo" : sys.vol + "%";
     const items = [
-      chip(sl, shield == null ? "escudo" : String(shield.score), "escudo del pc", e => shieldMenu(e.currentTarget)),
-      chip(ml, mon.total ? `${mon.up}/${mon.total}` : "sistemas", "mis sistemas", e => sitesMenu(e.currentTarget)),
-      chip(sys.online ? 0 : 3, sys.online ? "red" : "sin red", sys.online ? "conectado a internet" : "sin internet", e => netMenu(e.currentTarget)),
+      chip(sl, shield == null ? "escudo" : String(shield.score), "escudo del pc", e => shieldMenu(e.currentTarget), {}, true),
+      chip(ml, mon.total ? `${mon.up}/${mon.total}` : "sistemas", "mis sistemas", e => sitesMenu(e.currentTarget), {}, true),
+      chip(sys.online ? 0 : 3, sys.online ? "red" : "sin red", sys.online ? "conectado a internet" : "sin internet", e => netMenu(e.currentTarget), {}, true),
       chip(null, [icon(sys.mute ? "mute" : "vol"), volTxt], "volumen (rueda del mouse para cambiar)", e => volumeMenu(e.currentTarget), { onwheel: e => wheel(e) }),
       sys.battery >= 0 ? chip(sys.battery < 15 && !sys.ac ? 3 : sys.battery < 30 && !sys.ac ? 2 : null, [icon(sys.ac ? "plug" : "batt"), sys.battery + "%"], sys.ac ? "cargando" : "batería", e => batteryMenu(e.currentTarget)) : null,
+      h("button", { id: "bell", title: "notificaciones", onclick: e => noticesMenu(e.currentTarget), oncontextmenu: e => { e.preventDefault(); Apex.pref.set("dnd", !Apex.pref.get("dnd", false)); Apex.flash(Apex.pref.get("dnd", false) ? "no molestar: activado" : "no molestar: apagado"); paintTray(); } },
+        icon(Apex.pref.get("dnd", false) ? "x" : "bell"), h("span", { class: "badge" }, "")),
       h("button", { id: "clock", onclick: e => calendar(e.currentTarget) }, h("b", null, ""), h("span", null, "")),
       h("button", { title: "apagar, reiniciar, bloquear", onclick: e => powerMenu(e.currentTarget) }, icon("power")),
     ];
-    $("tray").replaceChildren(...items); tickClock();
+    $("tray").replaceChildren(...items); tickClock(); paintBell();
   }
   function tickClock() {
     const c = $("clock"); if (!c) return; const d = new Date();
@@ -141,6 +145,50 @@
     openPanel(anchor, 320, [h("div", { class: "ttl" }, now.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).toLowerCase()), h("div", { class: "cal" }, cells)]);
   }
 
+
+
+  // ------------------------------------------------------------ bandeja: íconos de las otras apps
+  let trayItems = [];
+  const trayCache = new Map();
+  function rgbaCanvas(ic) {
+    let c = trayCache.get(ic.rgba);
+    if (!c) {
+      const raw = Uint8ClampedArray.from(atob(ic.rgba), ch => ch.charCodeAt(0));
+      c = document.createElement("canvas"); c.width = ic.w; c.height = ic.h; c.getContext("2d").putImageData(new ImageData(raw, ic.w, ic.h), 0, 0);
+      if (trayCache.size > 200) trayCache.clear(); trayCache.set(ic.rgba, c);
+    }
+    const out = document.createElement("canvas"); out.width = c.width; out.height = c.height; out.getContext("2d").drawImage(c, 0, 0); return out;
+  }
+  const trayClick = (t, button) => { closePanel(); invoke("tray_click", { key: t.key, button }).catch(e => Apex.flash(String(e), true)); };
+  function paintSysTray() {
+    $("systray").replaceChildren(...trayItems.map(t => h("button", { class: "ti", title: t.tip || "",
+      onclick: () => trayClick(t, "left"), ondblclick: () => trayClick(t, "double"), oncontextmenu: e => { e.preventDefault(); trayClick(t, "right"); } },
+      t.icon ? rgbaCanvas(t.icon) : glyph(t.tip))));
+  }
+  if (Apex.T) Apex.T.event.listen("tray", e => { trayItems = e.payload || []; paintSysTray(); });
+  invoke("tray_items").then(r => { trayItems = r || []; paintSysTray(); }).catch(() => { });
+
+  // ------------------------------------------------------------ centro de notificaciones
+  let notices = [], unread = 0, toastT = 0;
+  const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "recién" : m < 60 ? `hace ${m} min` : new Date(t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }); };
+  const noticeEl = (n, small) => h("div", { class: "nt" }, h("div", { class: "na" }, h("b", null, n.app), h("span", null, ago(n.at))),
+    n.title ? h("div", { class: "nh" }, n.title) : null, h("div", { class: "nb" + (small ? " clip" : "") }, n.text),
+    small ? null : h("button", { class: "nx", title: "borrar", onclick: () => { invoke("notices_clear", { id: n.id }); notices = notices.filter(x => x.id !== n.id); noticesMenu($("bell")); paintBell(); } }, "×"));
+  function paintBell() { const b = $("bell"); if (b) b.lastChild.textContent = unread ? String(unread) : ""; b?.classList.toggle("has", unread > 0); }
+  function noticesMenu(anchor) {
+    unread = 0; paintBell(); clearTimeout(toastT);
+    openPanel(anchor, Math.min(560, 110 + notices.length * 78), [h("div", { class: "ttl" }, `notificaciones · ${notices.length}`),
+      h("div", { class: "nlist" }, notices.length ? notices.slice(0, 40).map(n => noticeEl(n)) : [h("div", { class: "s", style: "padding:8px" }, "sin notificaciones")]),
+      notices.length ? h("div", { class: "sep" }) : null,
+      notices.length ? item("x", "borrar todo", () => { invoke("notices_clear", { id: null }); notices = []; paintBell(); }) : null]);
+  }
+  function toast(n) {
+    if (MON !== 0 || Apex.pref.get("dnd", false) || panel.classList.contains("open")) return;
+    openPanel($("bell"), 120, [h("div", { class: "toast", onclick: () => noticesMenu($("bell")) }, noticeEl(n, true))], "toastp");
+    clearTimeout(toastT); toastT = setTimeout(() => { if (panel.classList.contains("toastp")) closePanel(); }, 6000);
+  }
+  if (Apex.T) Apex.T.event.listen("notice", e => { notices.unshift(e.payload); notices = notices.slice(0, 100); unread++; paintBell(); toast(e.payload); });
+  invoke("notices_list").then(r => { notices = r || []; paintBell(); }).catch(() => { });
 
   // ------------------------------------------------------------ paneles de la bandeja
   const row = (left, right, cls = "") => h("div", { class: "kvr " + cls }, h("span", null, left), h("b", null, right));

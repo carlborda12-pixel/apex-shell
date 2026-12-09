@@ -5,6 +5,8 @@
   const { h, icon, ring, label, btn, invoke, store } = Apex;
   Apex.applyPalette(Apex.pref.get("palette", "netrunner"));
   const $ = id => document.getElementById(id);
+  const SECONDARY = !!+new URLSearchParams(location.search).get("m");
+  if (SECONDARY) for (const id of ["side", "files", "feed", "hint"]) document.getElementById(id).style.display = "none";
   const map = new ConnMap({ still: true, mini: true });
   $("map").append(map.c);
   const seen = new Map(), feed = []; let primed = false;
@@ -128,6 +130,6 @@
   tick(); side(); paintFiles(); loadFiles(); setInterval(loadFiles, 20000);
   Geo.load().then(conns);
   setInterval(tick, 10000); setInterval(conns, 60000); setInterval(side, 120000);
-  setTimeout(shieldIfStale, 90000); setInterval(shieldIfStale, 3600000);
-  Systems.startMonitor();
+  if (!SECONDARY) { setTimeout(shieldIfStale, 90000); setInterval(shieldIfStale, 3600000); }
+  if (!SECONDARY) Systems.startMonitor();
 })();

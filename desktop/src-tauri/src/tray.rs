@@ -14,11 +14,11 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowThreadProcessId, IsWindow,
+    AllowSetForegroundWindow, CreateWindowExW, GetCursorPos, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowThreadProcessId, IsWindow,
     PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, TranslateMessage, HICON, HWND_BROADCAST, MSG,
     WM_CLOSE, WM_CONTEXTMENU, WM_COPYDATA, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
     WNDCLASSEXW, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
@@ -223,6 +223,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
     }
 }
 
+unsafe extern "system" fn defproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    DefWindowProcW(hwnd, msg, w, l)
+}
+
 /// Crea la ventana "Shell_TrayWnd" en un hilo propio y les pide a las apps que vuelvan a poner sus íconos.
 pub fn start(app: &AppHandle) {
     let _ = APP.set(app.clone());
@@ -239,7 +243,7 @@ pub fn start(app: &AppHandle) {
         RegisterClassExW(&wc);
         let wc2 = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
-            lpfnWndProc: Some(DefWindowProcW),
+            lpfnWndProc: Some(defproc),
             hInstance: hinst,
             lpszClassName: w!("TrayNotifyWnd"),
             ..Default::default()
@@ -295,7 +299,13 @@ fn mk(lo: u32, hi: u32) -> u32 {
 }
 
 /// Clic en un ícono de la barra de Apex → el mismo mensaje que le mandaría el Explorador a la app.
-pub fn click(key: &str, button: &str, x: i32, y: i32) -> Result<(), String> {
+pub fn click(key: &str, button: &str) -> Result<(), String> {
+    // la app ubica su menú donde está el mouse
+    let mut pt = POINT::default();
+    unsafe {
+        let _ = GetCursorPos(&mut pt);
+    }
+    let (x, y) = (pt.x, pt.y);
     let (hwnd, uid, callback, version) = {
         let g = ICONS.lock().unwrap();
         let t = g.iter().find(|t| key_of(t) == key).ok_or("el ícono ya no está")?;

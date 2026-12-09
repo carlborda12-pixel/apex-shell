@@ -67,8 +67,8 @@ fn tray_items() -> Vec<tray::TrayItem> {
 }
 
 #[tauri::command]
-fn tray_click(key: String, button: String, x: i32, y: i32) -> Result<(), String> {
-    tray::click(&key, &button, x, y)
+fn tray_click(key: String, button: String) -> Result<(), String> {
+    tray::click(&key, &button)
 }
 
 #[tauri::command]

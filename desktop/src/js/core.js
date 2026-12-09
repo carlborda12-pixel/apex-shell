@@ -79,6 +79,7 @@ const Apex = (() => {
   const ICONS = {
     home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
     term: "M3 5h18v14H3zM7 9.5l3 2.5-3 2.5M12.5 15h5",
+    bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",
     folder: "M3 6h6l2 2h10v11H3z",
     vol: "M4 9h4l5-4v14l-5-4H4zM16 9.5a3.5 3.5 0 0 1 0 5M18.5 7a7 7 0 0 1 0 10",
     mute: "M4 9h4l5-4v14l-5-4H4zM16.5 9.5l5 5M21.5 9.5l-5 5",
