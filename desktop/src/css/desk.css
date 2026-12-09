@@ -9,7 +9,7 @@ body.desk { display: block; position: relative; overflow: hidden;
 #date { margin-top: 10px; font-size: 13px; letter-spacing: .28em; color: var(--muted); }
 #feed { margin-top: 26px; display: flex; flex-direction: column; gap: 6px; font-family: var(--mono); font-size: 12px; max-width: 520px; }
 #feed div { color: var(--muted); } #feed b { font-weight: 400; }
-#side { position: absolute; right: 36px; top: 40px; bottom: 56px; width: 360px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+#side { position: absolute; right: 36px; top: 40px; bottom: 56px; width: 360px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
 #side .card { background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: none; }
 #side .label { margin: 4px 2px 0; }
 .apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -38,3 +38,13 @@ body.desk { display: block; position: relative; overflow: hidden;
 #files .fi .gl { border-radius: 8px; border: 1px solid var(--line2); display: grid; place-items: center; font-family: var(--mono); font-size: 10px; color: var(--primary); }
 #files .fi .n { font-size: 11px; text-align: center; line-height: 1.25; max-height: 2.5em; overflow: hidden; word-break: break-word; width: 100%; }
 #files .empty { padding: 16px; color: var(--muted); font-size: 12px; }
+
+#files.min .fg, #files.min .fh input { display: none; }
+#files.min .fh { border-bottom: 0; }
+#files .fh button { min-width: 28px; }
+.sec { display: flex; align-items: center; gap: 6px; margin: 4px 2px -4px; }
+.sec .label { margin: 0; } .sec .grow { flex: 1; }
+.mini { width: 26px; height: 24px; display: grid; place-items: center; background: none; border: 1px solid var(--line2); border-radius: 7px; color: var(--muted); cursor: pointer; font-family: var(--mono); font-size: 13px; line-height: 1; }
+.mini:hover { color: var(--primary); border-color: var(--primary); }
+.addf { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.addf .field { padding: 8px 10px; font-size: 12.5px; }

@@ -33,6 +33,29 @@
       ...feed.map(([t, c]) => h("div", { style: `color:${c}` }, t)));
   }
 
+  let adding = false;
+  /** Encabezado de sección con botón para minimizar (se recuerda). */
+  function sec(id, title, n, ...extra) {
+    const min = Apex.pref.get("min_" + id, false);
+    return h("div", { class: "sec" }, h("span", { class: "label" }, title + (n ? " · " + n : "")), h("div", { class: "grow" }), ...extra,
+      h("button", { class: "mini", title: min ? "mostrar" : "minimizar", onclick: () => { Apex.pref.set("min_" + id, !min); side(); } }, min ? "▾" : "–"));
+  }
+  function addForm() {
+    const u = h("input", { class: "field", placeholder: "https://mi-sistema.com" }), n = h("input", { class: "field", placeholder: "nombre (ej. náutica)" });
+    const save = async () => {
+      let url = u.value.trim(); if (!url) return u.focus();
+      if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+      try { url = new URL(url).origin; } catch { Apex.flash("dirección inválida", true); return; }
+      const list = await store.get("sites", []);
+      if (list.some(x => x.url === url)) { Apex.flash("ya está en la lista", true); return; }
+      await store.set("sites", [...list, { url, name: n.value.trim() || new URL(url).host }]);
+      adding = false; await side(); Apex.flash("agregado: revisando…");
+      await Systems.checkAll(false); side();
+    };
+    for (const i of [u, n]) i.addEventListener("keydown", e => { if (e.key === "Enter") save(); if (e.key === "Escape") { adding = false; side(); } });
+    setTimeout(() => u.focus(), 30);
+    return h("div", { class: "addf" }, u, n, h("div", { class: "btns" }, btn("agregar", "p", save), btn("cancelar", "", () => { adding = false; side(); })));
+  }
   const pins = () => { try { return JSON.parse(localStorage.getItem("apx_pins") || "[]"); } catch { return []; } };
   async function side() {
     const sum = await store.get("shieldsum", null), sites = await store.get("sites", []), st = await store.get("monstate", {});
@@ -42,14 +65,15 @@
       h("div", { class: "card row click", onclick: () => invoke("show_main", { page: "shield" }) }, ring((sc ?? 0) / 100, col, sc == null ? "--" : String(sc), "escudo", 78, 6),
         h("div", { class: "grow" }, h("div", { class: "t" }, sc == null ? "revisando tu pc…" : sc >= 80 ? "protección alta" : sc >= 55 ? "protección media" : "protección baja"),
           h("div", { class: "s" }, sum ? `${sum.issues} puntos para corregir · ${Apex.fmtDate(sum.at)}` : "la primera revisión tarda unos segundos"))),
-      label("mis sistemas"),
-      h("div", { class: "card" }, sites.length ? sites.slice(0, 6).map(s => { const x = st[s.url]; const c = !x ? Apex.P.muted : !x.up ? Apex.P.danger : x.cert != null && x.cert < 14 ? Apex.P.accent : Apex.P.primary;
-        return h("div", { class: "site" }, h("div", { class: "d", style: `background:${c}` }), h("span", { class: "ell" }, s.name), h("span", { class: "m" }, !x ? "--" : x.up ? x.ms + " ms" : "caído")); })
-        : h("div", { class: "s" }, "agregalos en apex deck → mis sistemas")),
-      label("accesos"),
-      h("div", { class: "card" }, ps.length ? h("div", { class: "apps" }, ps.slice(0, 12).map(p => h("div", { class: "app", title: p.n, onclick: () => Apex.openApp(p.id).catch(e => Apex.flash(String(e), true)) },
+      sec("sites", "mis sistemas", sites.length, h("button", { class: "mini", title: "agregar un sistema", onclick: () => { adding = !adding; if (adding) Apex.pref.set("min_sites", false); side(); } }, adding ? "×" : "+")),
+      Apex.pref.get("min_sites", false) ? null : h("div", { class: "card" }, adding ? addForm() : null,
+        sites.length ? sites.slice(0, 8).map(s => { const x = st[s.url]; const c = !x ? Apex.P.muted : !x.up ? Apex.P.danger : x.cert != null && x.cert < 14 ? Apex.P.accent : Apex.P.primary;
+        return h("div", { class: "site", title: s.url }, h("div", { class: "d", style: `background:${c}` }), h("span", { class: "ell" }, s.name), h("span", { class: "m" }, !x ? "revisando…" : x.up ? x.ms + " ms" : "caído")); })
+        : adding ? null : h("div", { class: "s" }, "tocá + para agregar la web o el sistema de un cliente: se revisa cada hora y te avisa si se cae")),
+      sec("apps", "accesos", ps.length),
+      Apex.pref.get("min_apps", false) ? null : h("div", { class: "card" }, ps.length ? h("div", { class: "apps" }, ps.slice(0, 12).map(p => h("div", { class: "app", title: p.n, onclick: () => Apex.openApp(p.id).catch(e => Apex.flash(String(e), true)) },
         h("div", { class: "gl" }, p.n.trim()[0].toUpperCase()), h("div", { class: "n" }, p.n))))
-        : h("div", { class: "s" }, "abrí el inicio (tecla windows), elegí una app y apretá ctrl+enter para fijarla acá y en la barra")),
+        : h("div", { class: "s" }, "abrí el menú de aplicaciones (tecla windows), elegí una app con alt+espacio y apretá ctrl+enter para fijarla acá y en la barra")),
       h("div", { class: "btns" }, btn("panel de apex", "t", () => invoke("show_main", { page: "home" })), btn("archivos", "", () => invoke("open_target", { kind: "sys", target: "files" }))));
   }
 
@@ -57,8 +81,12 @@
   const ficons = new Map(); let files = [], fsel = null, ffilter = "";
   const fgrid = h("div", { class: "fg" }), fcount = h("span", { class: "grow" });
   const fq = h("input", { placeholder: "filtrar…", oninput: () => { ffilter = fq.value.trim().toLowerCase(); paintFiles(); } });
-  $("files").append(h("div", { class: "fh" }, h("span", { class: "b" }, "┌──("), h("span", { class: "u" }, "escritorio"), h("span", { class: "b" }, ")"), fcount, fq,
-    h("button", { title: "abrir la carpeta del escritorio", onclick: () => invoke("open_target", { kind: "sys", target: "desktop" }) }, "carpeta")), fgrid);
+  const fmin = h("button", { onclick: () => setFilesMin(!Apex.pref.get("min_files", false)) });
+  function setFilesMin(v) { Apex.pref.set("min_files", v); $("files").classList.toggle("min", v); fmin.textContent = v ? "▴" : "–"; fmin.title = v ? "mostrar" : "minimizar"; }
+  $("files").append(h("div", { class: "fh", ondblclick: e => { if (e.target.tagName !== "INPUT" && e.target.tagName !== "BUTTON") setFilesMin(!Apex.pref.get("min_files", false)); } },
+    h("span", { class: "b" }, "┌──("), h("span", { class: "u" }, "escritorio"), h("span", { class: "b" }, ")"), fcount, fq,
+    h("button", { title: "abrir la carpeta del escritorio", onclick: () => invoke("open_target", { kind: "sys", target: "desktop" }) }, "carpeta"), fmin), fgrid);
+  setFilesMin(Apex.pref.get("min_files", false));
   function ficon(it) {
     const k = it.path + "|" + it.mtime, ic = ficons.get(k);
     if (ic) { const c = h("canvas", { width: ic.w, height: ic.h }); c.getContext("2d").putImageData(ic.img, 0, 0); return c; }
