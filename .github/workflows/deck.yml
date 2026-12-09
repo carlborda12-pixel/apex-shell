@@ -38,7 +38,11 @@ jobs:
         run: npm ci
 
       - name: Compilar instalador
-        run: npx tauri build
+        shell: bash
+        run: |
+          # la carpeta target viene de la caché: se borran instaladores viejos para no publicar uno anterior
+          rm -f src-tauri/target/release/bundle/nsis/*.exe
+          npx tauri build
 
       - name: Publicar en Releases
         shell: bash
@@ -47,7 +51,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           VER=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          SRC=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+          SRC="src-tauri/target/release/bundle/nsis/Apex Deck_${VER}_x64-setup.exe"
+          test -f "$SRC" || { echo "no está el instalador de la versión $VER"; exit 1; }
           OUT="ApexDeck-$VER-setup.exe"
           cp "$SRC" "$OUT"
           SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
