@@ -53,6 +53,35 @@
       h("div", { class: "btns" }, btn("panel de apex", "t", () => invoke("show_main", { page: "home" })), btn("archivos", "", () => invoke("open_target", { kind: "sys", target: "files" }))));
   }
 
+  // ------------------------------------------------------------ lo que había en el escritorio de windows
+  const ficons = new Map(); let files = [], fsel = null, ffilter = "";
+  const fgrid = h("div", { class: "fg" }), fcount = h("span", { class: "grow" });
+  const fq = h("input", { placeholder: "filtrar…", oninput: () => { ffilter = fq.value.trim().toLowerCase(); paintFiles(); } });
+  $("files").append(h("div", { class: "fh" }, h("span", { class: "b" }, "┌──("), h("span", { class: "u" }, "escritorio"), h("span", { class: "b" }, ")"), fcount, fq,
+    h("button", { title: "abrir la carpeta del escritorio", onclick: () => invoke("open_target", { kind: "sys", target: "desktop" }) }, "carpeta")), fgrid);
+  function ficon(it) {
+    const k = it.path + "|" + it.mtime, ic = ficons.get(k);
+    if (ic) { const c = h("canvas", { width: ic.w, height: ic.h }); c.getContext("2d").putImageData(ic.img, 0, 0); return c; }
+    if (ic === undefined) {
+      ficons.set(k, null);
+      invoke("desktop_icon", { path: it.path }).then(r => { if (!r) return; const raw = Uint8ClampedArray.from(atob(r.rgba), c => c.charCodeAt(0)); ficons.set(k, { w: r.w, h: r.h, img: new ImageData(raw, r.w, r.h) }); paintFiles(); }).catch(() => { });
+    }
+    return h("div", { class: "gl" }, it.dir ? "dir" : (it.ext || "?").slice(0, 4));
+  }
+  function paintFiles() {
+    const list = files.filter(f => !ffilter || f.name.toLowerCase().includes(ffilter));
+    fcount.textContent = `${files.length} elementos`;
+    fgrid.replaceChildren(...(list.length ? list.map(it => h("div", {
+      class: "fi" + (fsel === it.path ? " on" : ""), title: `${it.name}${it.dir ? " · carpeta" : it.size ? " · " + Apex.fmtBytes(it.size) : ""}`,
+      onclick: () => { fsel = it.path; paintFiles(); },
+      ondblclick: () => invoke("desktop_open", { path: it.path }).catch(e => Apex.flash(String(e), true)),
+    }, ficon(it), h("div", { class: "n" }, it.name))) : [h("div", { class: "empty" }, files.length ? "nada coincide" : "tu escritorio de windows está vacío")]));
+  }
+  async function loadFiles() {
+    try { const r = await invoke("desktop_items"); if (JSON.stringify(r) !== JSON.stringify(files)) { files = r || []; paintFiles(); } } catch { }
+  }
+  document.addEventListener("keydown", e => { if (e.key === "Enter" && fsel && document.activeElement !== fq) invoke("desktop_open", { path: fsel }).catch(err => Apex.flash(String(err), true)); });
+
   async function shieldIfStale() {
     const sum = await store.get("shieldsum", null);
     if (!sum || Date.now() - sum.at > 6 * 3600000) { await Shield.scan(true); side(); }
@@ -60,7 +89,7 @@
 
   window.addEventListener("storage", e => { if (e.key === "apx_pins") side(); if (e.key === "apx_p_name") tick(); if (e.key === "apx_p_palette") { Apex.applyPalette(Apex.pref.get("palette", "netrunner")); side(); conns(); } });
   document.addEventListener("contextmenu", e => e.preventDefault());
-  tick(); side();
+  tick(); side(); paintFiles(); loadFiles(); setInterval(loadFiles, 20000);
   Geo.load().then(conns);
   setInterval(tick, 10000); setInterval(conns, 60000); setInterval(side, 120000);
   setTimeout(shieldIfStale, 90000); setInterval(shieldIfStale, 3600000);

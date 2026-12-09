@@ -35,12 +35,15 @@ use windows::Win32::Networking::NetworkListManager::{
 };
 use windows::Win32::Networking::WinSock::{AF_INET, AF_INET6};
 use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN, VK_SHIFT};
-use windows::Win32::UI::Shell::{SHGetFileInfoW, ShellExecuteW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
+use windows::Win32::UI::Shell::{
+    FOLDERID_Desktop, FOLDERID_PublicDesktop, SHGetFileInfoW, SHGetKnownFolderPath, ShellExecuteW, KF_FLAG_DEFAULT, SHFILEINFOW, SHGFI_ICON,
+    SHGFI_LARGEICON,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DestroyIcon, DispatchMessageW, EnumWindows, FindWindowW, GetClassLongPtrW, GetForegroundWindow, GetIconInfo, GetMessageW,
     GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
@@ -470,17 +473,87 @@ pub fn icon(h: isize, exe: &str) -> Option<Icon> {
             }
         }
         if !exe.is_empty() {
-            let mut fi = SHFILEINFOW::default();
-            let p = wide(exe);
-            let got = SHGetFileInfoW(&p, FILE_FLAGS_AND_ATTRIBUTES(0), Some(&mut fi), std::mem::size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
-            if got != 0 && !fi.hIcon.is_invalid() {
-                let out = hicon_rgba(fi.hIcon);
-                let _ = DestroyIcon(fi.hIcon);
-                return out;
-            }
+            return file_icon(exe);
         }
         None
     }
+}
+
+/// Ícono que Windows muestra para un archivo, carpeta o acceso directo.
+pub fn file_icon(path: &str) -> Option<Icon> {
+    unsafe {
+        let mut fi = SHFILEINFOW::default();
+        let p = wide(path);
+        let got = SHGetFileInfoW(&p, FILE_FLAGS_AND_ATTRIBUTES(0), Some(&mut fi), std::mem::size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
+        if got != 0 && !fi.hIcon.is_invalid() {
+            let out = hicon_rgba(fi.hIcon);
+            let _ = DestroyIcon(fi.hIcon);
+            return out;
+        }
+        None
+    }
+}
+
+// ---------------------------------------------------------------- tu escritorio de siempre
+
+fn known(id: &windows::core::GUID) -> Option<std::path::PathBuf> {
+    unsafe {
+        let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const c_void));
+        s.map(std::path::PathBuf::from)
+    }
+}
+
+/// Carpetas del escritorio: la tuya (aunque esté en OneDrive) y la pública.
+pub fn desktop_dirs() -> Vec<std::path::PathBuf> {
+    [known(&FOLDERID_Desktop), known(&FOLDERID_PublicDesktop)].into_iter().flatten().filter(|p| p.is_dir()).collect()
+}
+
+#[derive(Serialize)]
+pub struct DeskItem {
+    pub name: String,
+    pub path: String,
+    pub dir: bool,
+    pub ext: String,
+    pub size: u64,
+    pub mtime: u64,
+}
+
+/// Lo que había en el escritorio de Windows (sin ocultos ni archivos del sistema).
+pub fn desktop_items() -> Vec<DeskItem> {
+    use std::os::windows::fs::MetadataExt;
+    let mut out = Vec::new();
+    for dir in desktop_dirs() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let Ok(md) = e.metadata() else { continue };
+            if md.file_attributes() & 0x6 != 0 {
+                continue; // oculto o del sistema (desktop.ini)
+            }
+            let path = e.path();
+            let file = e.file_name().to_string_lossy().to_string();
+            let ext = path.extension().map(|x| x.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+            let name = if matches!(ext.as_str(), "lnk" | "url") { path.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or(file) } else { file };
+            let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+            out.push(DeskItem { name, path: path.to_string_lossy().to_string(), dir: md.is_dir(), ext, size: md.len(), mtime });
+        }
+    }
+    out.sort_by(|a, b| b.dir.cmp(&a.dir).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    out
+}
+
+/// Abre algo del escritorio (solo rutas que estén dentro de las carpetas del escritorio).
+pub fn open_desktop_item(path: &str) -> Result<(), String> {
+    let p = std::fs::canonicalize(path).map_err(|_| "no existe".to_string())?;
+    let ok = desktop_dirs().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(&d));
+    if !ok {
+        return Err("solo se abren cosas del escritorio".into());
+    }
+    if p.is_dir() {
+        return shell_open("explorer.exe", path);
+    }
+    shell_open(path, "")
 }
 
 // ---------------------------------------------------------------- abrir cosas
@@ -513,6 +586,10 @@ pub fn open_sys(name: &str) -> Result<(), String> {
         "taskmgr" => shell_open("taskmgr.exe", ""),
         "terminal" => shell_open("wt.exe", "").or_else(|_| shell_open("cmd.exe", "")),
         "control" => shell_open("control.exe", ""),
+        "desktop" => match desktop_dirs().first() {
+            Some(d) => shell_open("explorer.exe", &d.to_string_lossy()),
+            None => Err("no se encontró la carpeta del escritorio".into()),
+        },
         _ => Err("acceso desconocido".into()),
     }
 }

@@ -21,3 +21,20 @@ body.desk { display: block; position: relative; overflow: hidden;
 .site .d { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .site .m { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
 #hint { position: absolute; left: 56px; bottom: 18px; font-size: 11px; letter-spacing: .08em; color: color-mix(in srgb, var(--muted) 70%, transparent); }
+
+/* mini panel con lo que había en el escritorio de windows */
+#files { position: absolute; left: 56px; bottom: 44px; width: min(560px, calc(100% - 520px)); max-height: 44vh; display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--line2); border-radius: 14px; overflow: hidden; }
+#files .fh { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; }
+#files .fh .b { color: var(--secondary); } #files .fh .u { color: var(--primary); font-weight: 700; } #files .fh .grow { flex: 1; }
+#files .fh button { background: none; border: 1px solid var(--line2); border-radius: 7px; color: var(--muted); font-family: var(--mono); font-size: 11px; padding: 4px 9px; cursor: pointer; }
+#files .fh button:hover { color: var(--primary); }
+#files .fh input { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; width: 130px; outline: none; font-family: var(--mono); font-size: 11px; }
+#files .fg { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 4px; padding: 8px; overflow-y: auto; }
+#files .fi { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px; border-radius: 10px; cursor: default; border: 1px solid transparent; }
+#files .fi:hover { background: color-mix(in srgb, var(--primary) 7%, transparent); }
+#files .fi.on { background: color-mix(in srgb, var(--primary) 13%, transparent); border-color: var(--line2); }
+#files .fi canvas, #files .fi .gl { width: 32px; height: 32px; }
+#files .fi .gl { border-radius: 8px; border: 1px solid var(--line2); display: grid; place-items: center; font-family: var(--mono); font-size: 10px; color: var(--primary); }
+#files .fi .n { font-size: 11px; text-align: center; line-height: 1.25; max-height: 2.5em; overflow: hidden; word-break: break-word; width: 100%; }
+#files .empty { padding: 16px; color: var(--muted); font-size: 12px; }

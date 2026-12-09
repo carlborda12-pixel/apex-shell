@@ -217,6 +217,22 @@ fn shell_disable(app: AppHandle) {
     }
 }
 
+/// Archivos, carpetas y accesos directos que había en el escritorio de Windows.
+#[tauri::command]
+async fn desktop_items() -> Result<Vec<shell::DeskItem>, String> {
+    tauri::async_runtime::spawn_blocking(shell::desktop_items).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn desktop_icon(path: String) -> Option<shell::Icon> {
+    tauri::async_runtime::spawn_blocking(move || shell::file_icon(&path)).await.ok().flatten()
+}
+
+#[tauri::command]
+fn desktop_open(path: String) -> Result<(), String> {
+    shell::open_desktop_item(&path)
+}
+
 /// Conexiones de red leídas directo de Windows (sin abrir PowerShell).
 #[tauri::command]
 async fn net_conns() -> Result<Vec<shell::Conn>, String> {
@@ -378,7 +394,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             run_ps, http, speed_down, speed_up, latency, notify, pick_file, open_target, autostart, store_get, store_set, show_main,
             hide_launcher, launcher_toggle, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
-            shell_power, shell_status, shell_enable, shell_disable, net_conns
+            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar apex deck");
