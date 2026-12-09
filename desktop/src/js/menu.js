@@ -2,7 +2,7 @@
 // Lo usan el panel de Apex Deck y el menú inicio del modo interfaz. Destino: página o "lab:<herramienta>".
 "use strict";
 const ApexMenu = [
-  ["01", "estado del equipo", "shield", [["inicio", "home", "home"], ["escudo del pc", "shield", "shield"], ["conexiones por país", "globe", "conns"]]],
+  ["01", "estado del equipo", "shield", [["inicio", "home", "home"], ["escudo del pc", "shield", "shield"], ["conexiones por país", "globe", "conns"], ["procesos", "cpu", "procs"]]],
   ["02", "recopilación de información", "search", [["whois", "search", "lab:whois"], ["dns y mail", "globe", "lab:dns"], ["ping", "radar", "lab:ping"], ["traceroute", "radar", "lab:trace"], ["puertos de tu red", "radar", "lab:ports"], ["subredes ipv4", "list", "lab:subnet"]]],
   ["03", "análisis web", "lock", [["certificados tls", "lock", "lab:tls"], ["cabeceras http", "shield", "lab:headers"], ["auditar mis sistemas", "radar", "systems"]]],
   ["04", "análisis de vulnerabilidades", "bug", [["vulnerabilidades explotadas", "bug", "lab:kev"], ["analizar ejecutable", "bug", "lab:exe"], ["¿dns manipulado?", "warn", "lab:dnschk"]]],

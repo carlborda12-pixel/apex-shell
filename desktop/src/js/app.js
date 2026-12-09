@@ -62,6 +62,8 @@ const Settings = (() => {
         h("div", { style: `width:34px;height:34px;border-radius:50%;background:${p.bg};border:2px solid ${p.primary};display:grid;place-items:center` }, h("div", { style: `width:12px;height:12px;border-radius:50%;background:${p.secondary}` })), h("div", { class: "t" }, p.label)))),
       label("actualizaciones"),
       updateCard(root),
+      label("vigilancia en tiempo real"),
+      await watchCard(root),
       label("interfaz de windows"),
       shellCard(sh, root),
       label("general"),
@@ -82,8 +84,19 @@ const Settings = (() => {
       label("privacidad"),
       h("div", { class: "card" }, h("div", { class: "s", style: "line-height:1.8" }, "· los países de las conexiones se calculan en la pc, con una base incluida en la app", h("br"), "· apex deck no manda datos a apextech ni a nadie: solo consulta los sitios que vos revisás, cloudflare (dns y velocidad), rdap (whois) y cisa (vulnerabilidades)", h("br"), "· los informes y el historial quedan en tu carpeta de usuario")),
       label("acerca de"),
-      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.5 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
+      h("div", { class: "card" }, h("div", { class: "t" }, "apex deck v1.6 · apextech · posadas, misiones"), h("div", { class: "s", style: "margin-top:6px;line-height:1.7" }, "países por ip: nro.net (cc by 4.0) · ip-location-db (cc0) · natural earth · i18n-iso-countries (mit) · jsqr (apache 2.0) · jetbrains mono y sora (ofl 1.1)"),
         h("div", { class: "btns", style: "margin-top:10px" }, btn("salir de apex deck", "d", () => Apex.invoke("quit_app")))));
+  }
+  async function watchCard(root) {
+    const w = { startup: true, ports: true, usb: true, unsigned: true, allow: [], ...(await Apex.store.get("watch", {})) };
+    const t = (k, name, sub) => h("div", { class: "card row click", onclick: async () => { w[k] = !w[k]; await Apex.store.set("watch", w); render(root); } },
+      h("div", { class: "grow" }, h("div", { class: "t" }, name), h("div", { class: "s" }, sub)), h("span", { class: "tag " + (w[k] ? "c-ok" : "c-mut") }, w[k] ? "activado" : "apagado"));
+    return h("div", null, h("div", { class: "grid2" },
+      t("startup", "programas nuevos al inicio de windows", "te avisa si algo se agrega para arrancar solo"),
+      t("ports", "puertos nuevos abiertos a la red", "un programa que empieza a aceptar conexiones de otros equipos"),
+      t("usb", "usb y discos conectados", "y si traen autorun o ejecutables en la raíz"),
+      t("unsigned", "programas sin firma que se conectan", "cada programa se revisa una vez; los confiables los marcás en procesos")),
+      w.allow.length ? h("div", { class: "s", style: "margin-top:8px" }, `confiables (sin aviso): ${w.allow.map(a => a.split("\\").pop()).join(" · ")}`) : null);
   }
   function updateCard(root) {
     const box = h("div", { class: "card row" });
@@ -120,7 +133,7 @@ const Settings = (() => {
 
 const App = (() => {
   const { h, icon } = Apex;
-  const PAGES = [["home", "inicio", "home", Home], ["shield", "escudo", "shield", Shield], ["conns", "conexiones", "globe", Conns], ["lab", "laboratorio", "flask", Lab], ["systems", "mis sistemas", "radar", Systems], ["settings", "ajustes", "gear", Settings]];
+  const PAGES = [["home", "inicio", "home", Home], ["shield", "escudo", "shield", Shield], ["conns", "conexiones", "globe", Conns], ["procs", "procesos", "cpu", Procs], ["lab", "laboratorio", "flask", Lab], ["systems", "mis sistemas", "radar", Systems], ["settings", "ajustes", "gear", Settings]];
   const app = { page: "home" };
   /** Destino del menú: "shield", "lab", "lab:dns"… */
   function open(to) {

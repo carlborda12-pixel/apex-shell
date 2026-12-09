@@ -158,3 +158,12 @@ html.still .ticker .tk { padding-left: 0; }
 #sheet .box { position: relative; }
 #sheet .box > .x { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line2); background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; }
 #sheet .box > .x:hover { color: var(--text); }
+
+/* procesos */
+.phead, .prow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 64px 80px 110px 100px; gap: 10px; align-items: center; }
+.phead { padding: 0 10px 6px; }
+.prow { padding: 6px 10px; border-radius: 10px; cursor: pointer; }
+.prow:hover { background: color-mix(in srgb, var(--primary) 7%, transparent); }
+.prow canvas, .prow .pgl { width: 24px; height: 24px; }
+.prow .pgl { border-radius: 6px; border: 1px solid var(--line2); display: grid; place-items: center; font-family: var(--mono); font-size: 10px; color: var(--primary); }
+.prow .pn .t { font-size: 13px; } .prow .pc, .prow .pm, .prow .pnet { font-size: 12px; text-align: right; } .prow .pnet { color: var(--secondary); }
