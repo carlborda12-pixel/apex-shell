@@ -255,6 +255,47 @@ $r = (netsh wlan connect name="$ssid") 2>&1 | Out-String
 @{ ok = ($LASTEXITCODE -eq 0); msg = $r.Trim() } | ConvertTo-Json -Compress
 "#;
 
+/// Captura de todas las pantallas: archivo png en Imágenes\Capturas de Apex + portapapeles.
+const CAPTURE: &str = r#"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class ApxDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+[void][ApxDpi]::SetProcessDPIAware()
+$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+$g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size); $g.Dispose()
+$dir = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Capturas de Apex'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$f = Join-Path $dir ('captura-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.png')
+$bmp.Save($f, [System.Drawing.Imaging.ImageFormat]::Png)
+try { [System.Windows.Forms.Clipboard]::SetImage($bmp) } catch {}
+$bmp.Dispose()
+$f | ConvertTo-Json -Compress
+"#;
+
+/// Brillo de la pantalla (notebooks). Sin argumento lo lee; con un número 0-100 lo cambia.
+const BRIGHT: &str = r#"
+$m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($env:APX_ARG0 -and $m) { [void](Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = 1; Brightness = [byte][int]$env:APX_ARG0 }) }
+$c = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($c) { [int]$c.CurrentBrightness } else { -1 }
+"#;
+
+/// Radios (wifi, bluetooth) con la API de Windows. Sin argumentos los lista; "Bluetooth" "On" los cambia.
+const RADIOS: &str = r#"
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, [type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); [void]$task.Wait(-1); $task.Result }
+[void][Windows.Devices.Radios.Radio, Windows.System.Devices, ContentType = WindowsRuntime]
+[void][Windows.Devices.Radios.RadioAccessStatus, Windows.System.Devices, ContentType = WindowsRuntime]
+[void][Windows.Devices.Radios.RadioState, Windows.System.Devices, ContentType = WindowsRuntime]
+$null = Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus])
+$radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
+if ($env:APX_ARG0) {
+  foreach ($r in $radios) { if ([string]$r.Kind -eq $env:APX_ARG0) { $null = Await ($r.SetStateAsync([Windows.Devices.Radios.RadioState]$env:APX_ARG1)) ([Windows.Devices.Radios.RadioAccessStatus]) } }
+}
+ConvertTo-Json -InputObject @($radios | ForEach-Object { @{ kind = [string]$_.Kind; state = [string]$_.State; name = $_.Name } }) -Compress
+"#;
+
 fn script(name: &str) -> Option<&'static str> {
     Some(match name {
         "shield" => SHIELD,
@@ -276,6 +317,9 @@ fn script(name: &str) -> Option<&'static str> {
         "sleep" => SLEEP,
         "net" => NET,
         "wifi" => WIFI,
+        "capture" => CAPTURE,
+        "bright" => BRIGHT,
+        "radios" => RADIOS,
         _ => return None,
     })
 }
@@ -307,7 +351,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
 mod tests {
     #[test]
     fn known_scripts() {
-        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep", "net", "wifi"] {
+        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep", "net", "wifi", "capture", "bright", "radios"] {
             assert!(super::script(n).is_some(), "{n}");
         }
         assert!(super::script("rm").is_none());

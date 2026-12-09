@@ -40,7 +40,7 @@ use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFre
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_RWIN, VK_SHIFT};
 use windows::Win32::UI::Shell::{
     ApplicationActivationManager, IApplicationActivationManager, AO_NONE, FOLDERID_CommonPrograms, FOLDERID_Programs,
     FOLDERID_Desktop, FOLDERID_PublicDesktop, SHGetFileInfoW, SHGetKnownFolderPath, ShellExecuteExW, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHFILEINFOW, SHGFI_ICON,
@@ -52,7 +52,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IsWindowVisible, PostMessageW, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, SetWindowsHookExW, ShowWindowAsync,
     SystemParametersInfoW, TranslateMessage, GCLP_HICON, GCLP_HICONSM, GWL_EXSTYLE, GW_OWNER, HICON, HWND_BOTTOM, ICONINFO,
     ICON_BIG, ICON_SMALL, ICON_SMALL2, KBDLLHOOKSTRUCT, MSG, SMTO_ABORTIFHUNG, SM_CXSCREEN, SM_CYSCREEN, SPIF_SENDCHANGE,
-    SPI_SETWORKAREA, SPI_GETMINIMIZEDMETRICS, SPI_SETMINIMIZEDMETRICS, MINIMIZEDMETRICS, MINIMIZEDMETRICS_ARRANGE, ARW_HIDE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SW_SHOWMINNOACTIVE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOZORDER, WH_KEYBOARD_LL, WM_CLOSE,
+    SPI_SETWORKAREA, SPI_GETMINIMIZEDMETRICS, SPI_SETMINIMIZEDMETRICS, MINIMIZEDMETRICS, MINIMIZEDMETRICS_ARRANGE, ARW_HIDE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SW_SHOWMINNOACTIVE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOZORDER, WH_KEYBOARD_LL, WM_CLOSE,
     WM_GETICON, WM_KEYDOWN, WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
@@ -337,6 +337,66 @@ pub struct Task {
     pub exe: String,
     pub active: bool,
     pub min: bool,
+    pub ws: u8,
+}
+
+// ---------------------------------------------------------------- espacios de trabajo (1 a 4, como en kali)
+// Cada ventana pertenece al espacio donde apareció. Cambiar de espacio minimiza las ventanas del resto
+// y devuelve las que este espacio tenía abiertas.
+static WS_CUR: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+static WS_OF: Mutex<Option<HashMap<isize, u8>>> = Mutex::new(None);
+static WS_PARKED: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+
+pub fn ws_current() -> u8 {
+    WS_CUR.load(Ordering::Relaxed)
+}
+
+fn ws_of(h: isize) -> u8 {
+    let cur = ws_current();
+    *WS_OF.lock().unwrap().get_or_insert_with(HashMap::new).entry(h).or_insert(cur)
+}
+
+pub fn ws_switch(app: &AppHandle, n: u8) {
+    let n = n.clamp(1, 4);
+    let cur = ws_current();
+    if n == cur {
+        return;
+    }
+    let all = tasks();
+    let mut parked = WS_PARKED.lock().unwrap();
+    for t in all.iter().filter(|t| t.ws == cur && !t.min) {
+        unsafe {
+            let _ = ShowWindowAsync(hwnd(t.hwnd), SW_MINIMIZE);
+        }
+        parked.push(t.hwnd);
+    }
+    WS_CUR.store(n, Ordering::Relaxed);
+    let back: Vec<isize> = all.iter().filter(|t| t.ws == n && parked.contains(&t.hwnd)).map(|t| t.hwnd).collect();
+    for h in &back {
+        unsafe {
+            let _ = ShowWindowAsync(hwnd(*h), SW_SHOWNOACTIVATE);
+        }
+    }
+    parked.retain(|h| !back.contains(h));
+    if let Some(h) = back.first() {
+        unsafe {
+            let _ = SetForegroundWindow(hwnd(*h));
+        }
+    }
+    drop(parked);
+    let _ = app.emit("workspace", n);
+}
+
+/// Mueve una ventana a otro espacio (si no es el actual, se minimiza y vuelve al entrar a ese espacio).
+pub fn ws_move(h: isize, n: u8) {
+    let n = n.clamp(1, 4);
+    WS_OF.lock().unwrap().get_or_insert_with(HashMap::new).insert(h, n);
+    if n != ws_current() {
+        unsafe {
+            let _ = ShowWindowAsync(hwnd(h), SW_MINIMIZE);
+        }
+        WS_PARKED.lock().unwrap().push(h);
+    }
 }
 
 unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> BOOL {
@@ -412,7 +472,7 @@ pub fn tasks() -> Vec<Task> {
             let got = GetWindowTextW(hw, &mut buf).max(0) as usize;
             let mut pid = 0u32;
             GetWindowThreadProcessId(hw, Some(&mut pid));
-            Task { hwnd: h, title: String::from_utf16_lossy(&buf[..got]), exe: exe_of(pid), active: h == last, min: IsIconic(hw).as_bool() }
+            Task { hwnd: h, title: String::from_utf16_lossy(&buf[..got]), exe: exe_of(pid), active: h == last, min: IsIconic(hw).as_bool(), ws: ws_of(h) }
         })
         .collect()
 }
@@ -451,7 +511,8 @@ pub fn close(h: isize) {
 pub fn toggle_desktop() {
     let mut shown = DESK_SHOWN.lock().unwrap();
     if shown.is_empty() {
-        for t in tasks().into_iter().filter(|t| !t.min) {
+        let cur = ws_current();
+        for t in tasks().into_iter().filter(|t| !t.min && t.ws == cur) {
             minimize(t.hwnd);
             shown.push(t.hwnd);
         }
@@ -872,6 +933,24 @@ pub fn snap(dir: u32, shift: bool) {
     }
 }
 
+// ---------------------------------------------------------------- captura de pantalla
+
+/// Guarda una captura de todas las pantallas en Imágenes\\Capturas de Apex y la copia al portapapeles.
+pub fn capture() -> Result<String, String> {
+    let r = crate::ps::run("capture", &[])?;
+    let path: String = serde_json::from_str(&r).unwrap_or(r);
+    if let Some(a) = APP.get() {
+        crate::notices::push(a, "captura", "captura guardada y copiada", &path, "apex");
+    }
+    Ok(path)
+}
+
+fn capture_async() {
+    std::thread::spawn(|| {
+        let _ = capture();
+    });
+}
+
 // ---------------------------------------------------------------- tecla Windows
 
 static WIN_DOWN: AtomicBool = AtomicBool::new(false);
@@ -884,6 +963,13 @@ unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let msg = w.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let is_win = vk == VK_LWIN.0 as u32 || vk == VK_RWIN.0 as u32;
+        if vk == 0x2C && !WIN_DOWN.load(Ordering::Relaxed) {
+            // Imprimir pantalla
+            if down {
+                capture_async();
+            }
+            return LRESULT(1);
+        }
         if is_win {
             if down {
                 if !WIN_DOWN.swap(true, Ordering::Relaxed) {
@@ -903,6 +989,28 @@ unsafe extern "system" fn kb_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 WIN_ALONE.store(false, Ordering::Relaxed);
             }
             let shift = (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;
+            let ctrl = (GetAsyncKeyState(VK_CONTROL.0 as i32) as u16 & 0x8000) != 0;
+            if ctrl && (vk == 0x25 || vk == 0x27 || (0x31..=0x34).contains(&vk)) {
+                if down {
+                    if let Some(a) = APP.get() {
+                        let a = a.clone();
+                        let cur = ws_current();
+                        let n = match vk {
+                            0x25 => if cur > 1 { cur - 1 } else { 4 },
+                            0x27 => if cur < 4 { cur + 1 } else { 1 },
+                            d => (d - 0x30) as u8,
+                        };
+                        std::thread::spawn(move || ws_switch(&a, n));
+                    }
+                }
+                return LRESULT(1);
+            }
+            if shift && vk == 0x53 {
+                if down {
+                    capture_async();
+                }
+                return LRESULT(1);
+            } // Win+Shift+S
             let mine = match vk {
                 0x44 => {
                     if down {

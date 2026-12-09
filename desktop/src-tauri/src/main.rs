@@ -9,6 +9,7 @@ mod notices;
 mod ps;
 mod shell;
 mod tray;
+mod update;
 
 use std::fs;
 use std::path::PathBuf;
@@ -59,6 +60,41 @@ fn notices_list() -> Vec<notices::Notice> {
 #[tauri::command]
 fn notices_clear(id: Option<u64>) {
     notices::clear(id);
+}
+
+#[tauri::command]
+fn shell_ws(app: AppHandle, action: String, n: u8, hwnd: Option<isize>) -> u8 {
+    match (action.as_str(), hwnd) {
+        ("move", Some(h)) => shell::ws_move(h, n),
+        ("switch", _) => {
+            let a = app.clone();
+            std::thread::spawn(move || shell::ws_switch(&a, n));
+        }
+        _ => {}
+    }
+    shell::ws_current()
+}
+
+#[tauri::command]
+async fn capture() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(shell::capture).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<update::Update>, String> {
+    update::check(&app.package_info().version.to_string()).await
+}
+
+/// Instala la versión nueva: Apex se cierra, se instala en silencio y vuelve a abrir solo.
+#[tauri::command]
+async fn update_install(app: AppHandle, u: update::Update) -> Result<(), String> {
+    update::install(u, shell::active()).await?;
+    if shell::active() {
+        shell::full_work_area();
+        tray::stop();
+    }
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -434,7 +470,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             run_ps, http, speed_down, speed_up, latency, notify, pick_file, open_target, autostart, store_get, store_set, show_main,
             hide_launcher, launcher_toggle, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
-            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open, notices_list, notices_clear, tray_items, tray_click
+            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open, notices_list, notices_clear, tray_items, tray_click, shell_ws, capture, update_check, update_install
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar apex deck");
