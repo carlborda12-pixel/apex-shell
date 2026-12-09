@@ -3,7 +3,7 @@ name: Compilar Apex Shell
 on:
   push:
     branches: [main]
-    paths-ignore: ["desktop/**", ".github/workflows/deck.yml"]
+    paths-ignore: ["desktop/**", ".github/workflows/deck.yml", ".github/workflows/deck-check.yml"]
   workflow_dispatch: {}
 
 permissions:
