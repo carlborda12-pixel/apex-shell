@@ -10,6 +10,8 @@ mod ps;
 mod shell;
 mod tray;
 mod update;
+mod procs;
+mod watch;
 
 use std::fs;
 use std::path::PathBuf;
@@ -95,6 +97,30 @@ async fn update_install(app: AppHandle, u: update::Update) -> Result<(), String>
     }
     app.exit(0);
     Ok(())
+}
+
+#[tauri::command]
+async fn procs_list() -> Result<Vec<procs::Proc>, String> {
+    tauri::async_runtime::spawn_blocking(procs::list).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn proc_kill(pid: u32, name: String) -> Result<(), String> {
+    procs::kill(pid, &name)
+}
+
+/// Abre el explorador de archivos con el programa seleccionado.
+#[tauri::command]
+async fn proc_reveal(path: String) -> Result<(), String> {
+    if !std::path::Path::new(&path).is_file() {
+        return Err("no se encontró el archivo".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || shell::shell_open("explorer.exe", &format!("/select,\"{path}\""))).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn file_sha256(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || procs::file_sha256(&path)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -386,6 +412,7 @@ fn main() {
             if let Err(e) = app.global_shortcut().register(alt_space) {
                 eprintln!("no se pudo registrar Alt+Espacio: {e}");
             }
+            watch::start(app.handle().clone());
 
             if shell_mode {
                 let _ = app.global_shortcut().register(rescue);
@@ -470,7 +497,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             run_ps, http, speed_down, speed_up, latency, notify, pick_file, open_target, autostart, store_get, store_set, show_main,
             hide_launcher, launcher_toggle, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
-            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open, notices_list, notices_clear, tray_items, tray_click, shell_ws, capture, update_check, update_install
+            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open, notices_list, notices_clear, tray_items, tray_click, shell_ws, capture, update_check, update_install, procs_list, proc_kill, proc_reveal, file_sha256
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar apex deck");

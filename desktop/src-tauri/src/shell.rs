@@ -405,7 +405,7 @@ unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> BOOL {
     BOOL(1)
 }
 
-fn exe_of(pid: u32) -> String {
+pub(crate) fn exe_of(pid: u32) -> String {
     let mut g = EXE.lock().unwrap();
     let map = g.get_or_insert_with(HashMap::new);
     if let Some(p) = map.get(&pid) {
@@ -1200,16 +1200,20 @@ pub struct Conn {
 }
 
 fn table(af: u32) -> Vec<u32> {
+    table_of(af, TCP_TABLE_OWNER_PID_CONNECTIONS)
+}
+
+fn table_of(af: u32, class: windows::Win32::NetworkManagement::IpHelper::TCP_TABLE_CLASS) -> Vec<u32> {
     let mut size: u32 = 0;
     unsafe {
-        let _ = GetExtendedTcpTable(None, &mut size, false, af, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+        let _ = GetExtendedTcpTable(None, &mut size, false, af, class, 0);
     }
     if size == 0 {
         return Vec::new();
     }
     let mut buf = vec![0u32; size as usize / 4 + 512];
     let mut size = (buf.len() * 4) as u32;
-    let r = unsafe { GetExtendedTcpTable(Some(buf.as_mut_ptr() as *mut c_void), &mut size, false, af, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) };
+    let r = unsafe { GetExtendedTcpTable(Some(buf.as_mut_ptr() as *mut c_void), &mut size, false, af, class, 0) };
     if r != 0 {
         return Vec::new();
     }
@@ -1250,6 +1254,31 @@ pub fn conns() -> Vec<Conn> {
                 let v6 = Ipv6Addr::from(r.ucRemoteAddr);
                 let ip = v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6));
                 add(ip, u16::from_be(r.dwRemotePort as u16), r.dwOwningPid);
+            }
+        }
+    }
+    out
+}
+
+/// Puertos TCP escuchando: (dirección local, puerto, pid).
+pub fn listeners() -> Vec<(IpAddr, u16, u32)> {
+    use windows::Win32::NetworkManagement::IpHelper::TCP_TABLE_OWNER_PID_LISTENER;
+    let mut out = Vec::new();
+    let b4 = table_of(AF_INET.0 as u32, TCP_TABLE_OWNER_PID_LISTENER);
+    if !b4.is_empty() {
+        unsafe {
+            let t = &*(b4.as_ptr() as *const MIB_TCPTABLE_OWNER_PID);
+            for r in std::slice::from_raw_parts(t.table.as_ptr(), t.dwNumEntries as usize) {
+                out.push((IpAddr::V4(Ipv4Addr::from(u32::from_be(r.dwLocalAddr))), u16::from_be(r.dwLocalPort as u16), r.dwOwningPid));
+            }
+        }
+    }
+    let b6 = table_of(AF_INET6.0 as u32, TCP_TABLE_OWNER_PID_LISTENER);
+    if !b6.is_empty() {
+        unsafe {
+            let t = &*(b6.as_ptr() as *const MIB_TCP6TABLE_OWNER_PID);
+            for r in std::slice::from_raw_parts(t.table.as_ptr(), t.dwNumEntries as usize) {
+                out.push((IpAddr::V6(Ipv6Addr::from(r.ucLocalAddr)), u16::from_be(r.dwLocalPort as u16), r.dwOwningPid));
             }
         }
     }
