@@ -57,9 +57,13 @@ async fn pick_file(app: AppHandle) -> Option<String> {
 /// Abre una app del menú inicio, una página de ajustes de windows, un link web o un acceso del sistema.
 /// Usa el shell de Windows directamente, así funciona también sin el Explorador.
 #[tauri::command]
-fn open_target(kind: String, target: String) -> Result<(), String> {
-    match kind.as_str() {
-        "app" => shell::open_app(&target),
+async fn open_target(kind: String, target: String, name: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_target_sync(&kind, target, name.unwrap_or_default())).await.map_err(|e| e.to_string())?
+}
+
+fn open_target_sync(kind: &str, target: String, name: String) -> Result<(), String> {
+    match kind {
+        "app" => shell::open_app(&target, &name),
         "sys" => shell::open_sys(&target),
         "uri" => {
             let t = target.to_ascii_lowercase();

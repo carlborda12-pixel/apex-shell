@@ -39,7 +39,7 @@ const Apex = (() => {
 
   const notify = (title, body) => invoke("notify", { title, body }).catch(() => {});
   const openUri = uri => invoke("open_target", { kind: "uri", target: uri }).catch(e => flash(String(e), true));
-  const openApp = id => invoke("open_target", { kind: "app", target: id });
+  const openApp = (id, name) => invoke("open_target", { kind: "app", target: id, name: name || null });
 
   // ------------------------------------------------------------ paletas (las mismas del celu)
   const PALETTES = {
@@ -142,7 +142,17 @@ const Apex = (() => {
   };
 
   let flashT = 0;
+  /** Los errores también quedan guardados (las ventanas chicas como la barra no tienen lugar para mostrarlos):
+   *  el escritorio los muestra fijos y Ajustes guarda los últimos. */
+  function logError(msg) {
+    try {
+      const e = { msg: String(msg).slice(0, 600), at: Date.now(), from: location.pathname.replace(/^\//, "").replace(".html", "") || "index" };
+      const log = JSON.parse(localStorage.getItem("apx_errlog") || "[]"); log.unshift(e);
+      localStorage.setItem("apx_errlog", JSON.stringify(log.slice(0, 30))); localStorage.setItem("apx_lasterr", JSON.stringify(e));
+    } catch { }
+  }
   function flash(msg, err = false) {
+    if (err) logError(msg);
     const f = document.getElementById("flash"); if (!f) return;
     f.textContent = msg; f.className = "show" + (err ? " err" : "");
     clearTimeout(flashT); flashT = setTimeout(() => f.className = "", 2600);

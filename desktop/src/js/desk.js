@@ -71,7 +71,7 @@
         return h("div", { class: "site", title: s.url }, h("div", { class: "d", style: `background:${c}` }), h("span", { class: "ell" }, s.name), h("span", { class: "m" }, !x ? "revisando…" : x.up ? x.ms + " ms" : "caído")); })
         : adding ? null : h("div", { class: "s" }, "tocá + para agregar la web o el sistema de un cliente: se revisa cada hora y te avisa si se cae")),
       sec("apps", "accesos", ps.length),
-      Apex.pref.get("min_apps", false) ? null : h("div", { class: "card" }, ps.length ? h("div", { class: "apps" }, ps.slice(0, 12).map(p => h("div", { class: "app", title: p.n, onclick: () => Apex.openApp(p.id).catch(e => Apex.flash(String(e), true)) },
+      Apex.pref.get("min_apps", false) ? null : h("div", { class: "card" }, ps.length ? h("div", { class: "apps" }, ps.slice(0, 12).map(p => h("div", { class: "app", title: p.n, onclick: () => Apex.openApp(p.id, p.n).catch(e => Apex.flash(String(e), true)) },
         h("div", { class: "gl" }, p.n.trim()[0].toUpperCase()), h("div", { class: "n" }, p.n))))
         : h("div", { class: "s" }, "abrí el menú de aplicaciones (tecla windows), elegí una app con alt+espacio y apretá ctrl+enter para fijarla acá y en la barra")),
       h("div", { class: "btns" }, btn("panel de apex", "t", () => invoke("show_main", { page: "home" })), btn("archivos", "", () => invoke("open_target", { kind: "sys", target: "files" }))));
@@ -115,6 +115,14 @@
     if (!sum || Date.now() - sum.at > 6 * 3600000) { await Shield.scan(true); side(); }
   }
 
+  function showErr(raw) {
+    let e; try { e = JSON.parse(raw); } catch { return; } if (!e) return;
+    const box = $("err");
+    box.replaceChildren(h("div", { class: "m" }, h("b", null, "error · "), `${e.from} · ${new Date(e.at).toLocaleTimeString("es-AR", { hour12: false })}`, h("br"), e.msg),
+      h("button", { onclick: () => Apex.copy(e.msg) }, "copiar"), h("button", { onclick: () => box.classList.remove("show") }, "cerrar"));
+    box.classList.add("show");
+  }
+  window.addEventListener("storage", e => { if (e.key === "apx_lasterr") showErr(e.newValue); });
   window.addEventListener("storage", e => { if (e.key === "apx_pins") side(); if (e.key === "apx_p_name") tick(); if (e.key === "apx_p_palette") { Apex.applyPalette(Apex.pref.get("palette", "netrunner")); side(); conns(); } });
   document.addEventListener("contextmenu", e => e.preventDefault());
   tick(); side(); paintFiles(); loadFiles(); setInterval(loadFiles, 20000);

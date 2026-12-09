@@ -48,3 +48,11 @@ body.desk { display: block; position: relative; overflow: hidden;
 .mini:hover { color: var(--primary); border-color: var(--primary); }
 .addf { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
 .addf .field { padding: 8px 10px; font-size: 12.5px; }
+
+#err { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: min(620px, 70%); display: none; z-index: 20;
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface)); border: 1px solid var(--danger); border-radius: 12px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; }
+#err.show { display: flex; gap: 10px; align-items: flex-start; }
+#err .m { flex: 1; user-select: text; line-height: 1.5; word-break: break-word; }
+#err .m b { color: var(--danger); font-weight: 700; }
+#err button { background: none; border: 1px solid var(--line2); border-radius: 7px; color: var(--muted); font-family: var(--mono); font-size: 11px; padding: 4px 9px; cursor: pointer; }
+#err button:hover { color: var(--text); }

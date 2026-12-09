@@ -41,7 +41,8 @@ use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN, VK_SHIFT};
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_PublicDesktop, SHGetFileInfoW, SHGetKnownFolderPath, ShellExecuteW, KF_FLAG_DEFAULT, SHFILEINFOW, SHGFI_ICON,
+    ApplicationActivationManager, IApplicationActivationManager, AO_NONE, FOLDERID_CommonPrograms, FOLDERID_Programs,
+    FOLDERID_Desktop, FOLDERID_PublicDesktop, SHGetFileInfoW, SHGetKnownFolderPath, ShellExecuteExW, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHFILEINFOW, SHGFI_ICON,
     SHGFI_LARGEICON,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -559,21 +560,105 @@ pub fn open_desktop_item(path: &str) -> Result<(), String> {
 // ---------------------------------------------------------------- abrir cosas
 
 /// Abre algo con el shell de Windows (funciona aunque el Explorador no esté corriendo).
+/// Sin ventanas de error de Windows: el error vuelve como texto para mostrarlo en Apex.
 pub fn shell_open(file: &str, params: &str) -> Result<(), String> {
     let f = wide(file);
     let p = wide(params);
-    let r = unsafe {
-        ShellExecuteW(None, &wide("open"), &f, if params.is_empty() { PCWSTR::null() } else { PCWSTR(p.as_ptr()) }, PCWSTR::null(), SW_SHOWNORMAL)
+    let verb = wide("open");
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(f.as_ptr()),
+        lpParameters: if params.is_empty() { PCWSTR::null() } else { PCWSTR(p.as_ptr()) },
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
     };
-    if r.0 as isize > 32 {
-        Ok(())
-    } else {
-        Err(format!("no se pudo abrir ({})", r.0 as isize))
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| e.message().to_string())
+}
+
+/// Abre una app del menú inicio. Sin el Explorador algunas apps no abren por el camino normal,
+/// así que se prueban varios en orden y se devuelve qué falló en cada uno.
+pub fn open_app(id: &str, name: &str) -> Result<(), String> {
+    let mut errs: Vec<String> = Vec::new();
+    // 1. apps de la tienda / empaquetadas: activación directa
+    if id.contains('!') {
+        match activate_packaged(id) {
+            Ok(()) => return Ok(()),
+            Err(e) => errs.push(format!("activación: {e}")),
+        }
+    }
+    // 2. ruta con carpeta conocida: {GUID}\carpeta\programa.exe
+    if let Some(path) = known_path(id) {
+        if path.exists() {
+            match shell_open(&path.to_string_lossy(), "") {
+                Ok(()) => return Ok(()),
+                Err(e) => errs.push(format!("programa: {e}")),
+            }
+        }
+    }
+    // 3. acceso directo del menú inicio con el mismo nombre
+    if !name.is_empty() {
+        if let Some(lnk) = find_shortcut(name) {
+            match shell_open(&lnk.to_string_lossy(), "") {
+                Ok(()) => return Ok(()),
+                Err(e) => errs.push(format!("acceso directo: {e}")),
+            }
+        }
+    }
+    // 4. el camino normal del shell
+    match shell_open(&format!("shell:AppsFolder\\{id}"), "") {
+        Ok(()) => return Ok(()),
+        Err(e) => errs.push(format!("shell: {e}")),
+    }
+    // 5. último recurso: el Explorador como ayudante (abre la app y se cierra; no vuelve a ser la interfaz)
+    match std::process::Command::new("explorer.exe").arg(format!("shell:AppsFolder\\{id}")).spawn() {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            errs.push(format!("explorador: {e}"));
+            Err(format!("no se pudo abrir {} · {}", if name.is_empty() { id } else { name }, errs.join(" · ")))
+        }
     }
 }
 
-pub fn open_app(id: &str) -> Result<(), String> {
-    shell_open(&format!("shell:AppsFolder\\{id}"), "")
+fn activate_packaged(aumid: &str) -> Result<(), String> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let m: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL).map_err(|e| e.message().to_string())?;
+        m.ActivateApplication(&wide(aumid), PCWSTR::null(), AO_NONE).map(|_| ()).map_err(|e| e.message().to_string())
+    }
+}
+
+/// "{6D809377-...}\\Carpeta\\app.exe" → "C:\\Program Files\\Carpeta\\app.exe"
+fn known_path(id: &str) -> Option<std::path::PathBuf> {
+    let rest = id.strip_prefix('{')?;
+    let (g, tail) = rest.split_once('}')?;
+    let guid = windows::core::GUID::try_from(g).ok()?;
+    let base = known(&guid)?;
+    Some(base.join(tail.trim_start_matches('\\')))
+}
+
+/// Busca en las carpetas del menú inicio un acceso directo con ese nombre.
+fn find_shortcut(name: &str) -> Option<std::path::PathBuf> {
+    let want = name.to_lowercase();
+    fn walk(dir: &std::path::Path, want: &str, depth: u8) -> Option<std::path::PathBuf> {
+        let rd = std::fs::read_dir(dir).ok()?;
+        let mut subdirs = Vec::new();
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if depth < 4 {
+                    subdirs.push(p);
+                }
+            } else if p.extension().map(|x| x.eq_ignore_ascii_case("lnk") || x.eq_ignore_ascii_case("url")).unwrap_or(false)
+                && p.file_stem().map(|s| s.to_string_lossy().to_lowercase() == want).unwrap_or(false)
+            {
+                return Some(p);
+            }
+        }
+        subdirs.into_iter().find_map(|d| walk(&d, want, depth + 1))
+    }
+    [known(&FOLDERID_Programs), known(&FOLDERID_CommonPrograms)].into_iter().flatten().find_map(|d| walk(&d, &want, 0))
 }
 
 /// Accesos del sistema que el lanzador puede abrir (lista fija).

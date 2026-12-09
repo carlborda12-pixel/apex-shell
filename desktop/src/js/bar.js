@@ -36,7 +36,7 @@
   // ------------------------------------------------------------ apps fijadas (se fijan desde el lanzador)
   const pins = () => { try { return JSON.parse(localStorage.getItem("apx_pins") || "[]"); } catch { return []; } };
   function paintPins() {
-    $("pins").replaceChildren(...pins().map(p => h("button", { class: "pin", title: p.n, onclick: () => Apex.openApp(p.id).catch(e => Apex.flash(String(e), true)),
+    $("pins").replaceChildren(...pins().map(p => h("button", { class: "pin", title: p.n, onclick: () => Apex.openApp(p.id, p.n).catch(e => Apex.flash(String(e), true)),
       oncontextmenu: e => { e.preventDefault(); localStorage.setItem("apx_pins", JSON.stringify(pins().filter(x => x.id !== p.id))); paintPins(); } }, glyph(p.n))));
   }
   window.addEventListener("storage", e => { if (e.key === "apx_pins") paintPins(); if (e.key === "apx_p_palette") { Apex.applyPalette(Apex.pref.get("palette", "netrunner")); paintTray(); } });
@@ -138,7 +138,7 @@
     if (panel.classList.contains("wk")) return closePanel();
     const apps = await loadApps(), items = h("div", { class: "items" }), cats = h("div", { class: "cats" });
     const run = fn => () => { closePanel(); fn(); };
-    const appRow = a => h("button", { class: "row2", onclick: run(() => Apex.openApp(a.id).catch(e => Apex.flash(String(e), true))) }, glyph(a.n), h("span", { class: "nm" }, a.n));
+    const appRow = a => h("button", { class: "row2", onclick: run(() => Apex.openApp(a.id, a.n).catch(e => Apex.flash(String(e), true))) }, glyph(a.n), h("span", { class: "nm" }, a.n));
     const toolRow = x => h("button", { class: "row2", onclick: run(() => invoke("show_main", { page: x.to })) }, icon(x.ic), h("span", { class: "nm" }, x.n), x.cat ? h("span", { class: "c" }, x.cat.slice(0, 2)) : null);
     const sysRow = ([n, ic, t]) => h("button", { class: "row2", onclick: run(() => invoke("open_target", { kind: "sys", target: t })) }, icon(ic), h("span", { class: "nm" }, n));
     const groups = [

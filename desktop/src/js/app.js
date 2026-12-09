@@ -71,6 +71,11 @@ const Settings = (() => {
         toggle("avisos del monitor de sistemas", Apex.pref.get("monAlerts", true), () => { Apex.pref.set("monAlerts", !Apex.pref.get("monAlerts", true)); render(root); }),
         h("div", { class: "card" }, h("div", { class: "t" }, "lanzador"), h("div", { class: "s" }, "alt+espacio abre el buscador de apps y comandos desde cualquier lado")),
         h("div", { class: "card" }, h("div", { class: "t" }, "cerrar la ventana"), h("div", { class: "s" }, "apex deck sigue en la bandeja (al lado del reloj) para el monitor y el lanzador. para salir del todo: clic derecho en el ícono → salir"))),
+      ...(() => { let log = []; try { log = JSON.parse(localStorage.getItem("apx_errlog") || "[]"); } catch { }
+        return log.length ? [h("div", { class: "row", style: "margin-top:18px" }, label(`últimos errores · ${log.length}`), h("div", { class: "grow" }),
+          btn("copiar todo", "", () => Apex.copy(log.map(e => `${new Date(e.at).toLocaleString("es-AR", { hour12: false })} · ${e.from} · ${e.msg}`).join("\n"))),
+          btn("borrar", "", () => { localStorage.removeItem("apx_errlog"); render(root); })),
+          h("div", { class: "card" }, log.slice(0, 8).map(e => h("div", { class: "s sel", style: "padding:5px 0;border-bottom:1px solid var(--line)" }, h("span", { class: "c-bad" }, `${Apex.fmtDate(e.at)} · ${e.from} · `), e.msg)))] : []; })(),
       label("privacidad"),
       h("div", { class: "card" }, h("div", { class: "s", style: "line-height:1.8" }, "· los países de las conexiones se calculan en la pc, con una base incluida en la app", h("br"), "· apex deck no manda datos a apextech ni a nadie: solo consulta los sitios que vos revisás, cloudflare (dns y velocidad), rdap (whois) y cisa (vulnerabilidades)", h("br"), "· los informes y el historial quedan en tu carpeta de usuario")),
       label("acerca de"),

@@ -66,7 +66,7 @@
     else {
       const v = calc(t); if (v != null) items.push({ k: "=", n: String(v).replace(".", ","), d: "enter para copiar", run: () => navigator.clipboard.writeText(String(v)).then(hide) });
       items.push(...apps.map(a => [score(a.n, t) + Math.min(30, (usage[a.id] || 0) * 2), a]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 40)
-        .map(([, a]) => ({ k: a.n[0].toUpperCase(), n: a.n, d: (pinsGet().some(p => p.id === a.id) ? "fijada · " : "") + (usage[a.id] ? `${usage[a.id]}×` : ""), app: a, run: () => { usage[a.id] = (usage[a.id] || 0) + 1; localStorage.setItem("apx_usage", JSON.stringify(usage)); Apex.openApp(a.id).then(hide).catch(e => Apex.flash(String(e), true)); } })));
+        .map(([, a]) => ({ k: a.n[0].toUpperCase(), n: a.n, d: (pinsGet().some(p => p.id === a.id) ? "fijada · " : "") + (usage[a.id] ? `${usage[a.id]}×` : ""), app: a, run: () => { usage[a.id] = (usage[a.id] || 0) + 1; localStorage.setItem("apx_usage", JSON.stringify(usage)); Apex.openApp(a.id, a.n).then(hide).catch(e => Apex.flash(String(e), true)); } })));
       if (t && !items.length) items.push({ k: "?", n: "buscar en la web: " + t, d: "enter", run: () => uri("https://www.google.com/search?q=" + encodeURIComponent(t)) });
     }
     sel = Math.min(sel, Math.max(0, items.length - 1));
