@@ -2,6 +2,8 @@ body.desk { display: block; position: relative; overflow: hidden;
   background: radial-gradient(ellipse at 30% 20%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 55%), var(--bg); }
 #map { position: absolute; left: 4%; right: 30%; top: 50%; transform: translateY(-46%); opacity: .75; pointer-events: none; }
 #left { position: absolute; left: 56px; top: 48px; }
+#greet { font-size: 20px; color: var(--primary); letter-spacing: .04em; margin-bottom: 6px; }
+#greet::before { content: "└─$ "; color: var(--secondary); }
 #clock { font-size: 104px; font-weight: 700; letter-spacing: .02em; line-height: .95; color: var(--text); }
 #clock span { color: var(--primary); }
 #date { margin-top: 10px; font-size: 13px; letter-spacing: .28em; color: var(--muted); }

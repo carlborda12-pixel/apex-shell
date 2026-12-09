@@ -8,6 +8,7 @@ const Home = (() => {
     const up = sites.filter(s => st[s.url]?.up).length;
     const now = new Date();
     const clock = h("div", { class: "mono", style: "font-size:56px;font-weight:700;letter-spacing:.04em;line-height:1" }, now.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }));
+    const greet = h("div", { class: "mono", style: `font-size:18px;color:${Apex.P.primary};margin-bottom:8px` }, h("span", { style: `color:${Apex.P.secondary}` }, "└─$ "), Apex.greeting(now));
     const date = h("div", { class: "s", style: "letter-spacing:.2em" }, now.toLocaleDateString("es-AR", { weekday: "long", day: "2-digit", month: "long" }).toLowerCase());
     const map = new ConnMap({ mini: true });
     const cs = Conns.byCountry();
@@ -20,7 +21,7 @@ const Home = (() => {
       ["flask", "laboratorio", "16 herramientas", 0, "lab"],
     ];
     root.replaceChildren(...[
-      h("div", { class: "row", style: "gap:26px;align-items:flex-end;margin:6px 0 18px" }, h("div", null, clock, date), h("div", { class: "grow" }),
+      h("div", { class: "row", style: "gap:26px;align-items:flex-end;margin:6px 0 18px" }, h("div", null, greet, clock, date), h("div", { class: "grow" }),
         h("div", { class: "s", style: "text-align:right" }, "alt+espacio abre el lanzador", h("br"), "apex deck · apextech")),
       h("div", { class: "grid2" },
         h("div", { class: "card row", style: "gap:20px;padding:18px" }, ring((sc ?? 0) / 100, sc == null ? Apex.P.muted : sc >= 80 ? Apex.P.primary : sc >= 55 ? Apex.P.accent : Apex.P.danger, sc == null ? "--" : String(sc), "escudo", 120),
@@ -43,7 +44,7 @@ const Home = (() => {
     items.push([`${cs.length} países · ${Conns.count()} conexiones vistas desde que abriste apex deck`, Apex.P.muted]);
     const tk = h("div", { class: "tk", style: `animation-duration:${Math.max(30, items.length * 9)}s` }, items.map(([t, c]) => h("span", { style: `color:${c}` }, t + "   ◆")));
     ticker.append(tk);
-    const tick = setInterval(() => { if (!clock.isConnected) return clearInterval(tick); clock.textContent = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }); }, 10000);
+    const tick = setInterval(() => { if (!clock.isConnected) return clearInterval(tick); const d = new Date(); clock.textContent = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }); greet.lastChild.textContent = Apex.greeting(d); }, 10000);
   }
   return { render };
 })();
@@ -62,6 +63,9 @@ const Settings = (() => {
       label("interfaz de windows"),
       shellCard(sh, root),
       label("general"),
+      h("div", { class: "card row", style: "margin-bottom:12px" }, h("div", { class: "grow" }, h("div", { class: "t" }, "tu nombre"), h("div", { class: "s" }, `para el saludo: "${Apex.greeting()}"`)),
+        h("input", { class: "field", style: "max-width:220px", value: Apex.pref.get("name", ""), placeholder: localStorage.getItem("apx_user") || "carlos",
+          onchange: e => { Apex.pref.set("name", e.target.value.trim()); render(root); } })),
       h("div", { class: "grid2" },
         toggle("arrancar con windows (en la bandeja)", String(auto) === "true", async () => { try { await Apex.invoke("autostart", { mode: String(auto) === "true" ? "off" : "on" }); } catch (e) { Apex.flash(String(e), true); } render(root); }),
         toggle("avisos del monitor de sistemas", Apex.pref.get("monAlerts", true), () => { Apex.pref.set("monAlerts", !Apex.pref.get("monAlerts", true)); render(root); }),

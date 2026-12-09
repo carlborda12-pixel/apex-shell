@@ -12,6 +12,7 @@
   function tick() {
     const d = new Date(), t = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }).split(":");
     $("clock").replaceChildren(t[0], h("span", null, ":"), t[1]);
+    $("greet").textContent = Apex.greeting(d);
     $("date").textContent = d.toLocaleDateString("es-AR", { weekday: "long", day: "2-digit", month: "long" }).toLowerCase();
   }
 
@@ -57,7 +58,7 @@
     if (!sum || Date.now() - sum.at > 6 * 3600000) { await Shield.scan(true); side(); }
   }
 
-  window.addEventListener("storage", e => { if (e.key === "apx_pins") side(); if (e.key === "apx_p_palette") { Apex.applyPalette(Apex.pref.get("palette", "netrunner")); side(); conns(); } });
+  window.addEventListener("storage", e => { if (e.key === "apx_pins") side(); if (e.key === "apx_p_name") tick(); if (e.key === "apx_p_palette") { Apex.applyPalette(Apex.pref.get("palette", "netrunner")); side(); conns(); } });
   document.addEventListener("contextmenu", e => e.preventDefault());
   tick(); side();
   Geo.load().then(conns);

@@ -122,6 +122,14 @@ const Apex = (() => {
   const loading = (msg = "analizando…") => h("div", { class: "center" }, h("div", { class: "spin" }), h("div", { class: "s" }, msg));
   const label = t => h("div", { class: "label" }, t);
   const btn = (t, kind, fn) => h("button", { class: "act " + (kind || ""), onclick: fn }, t);
+  /** Saludo según la hora: buenos días (5 a 12), buenas tardes (12 a 20), buenas noches. */
+  function greeting(d = new Date()) {
+    const hr = d.getHours(), s = hr >= 5 && hr < 12 ? "buenos días" : hr >= 12 && hr < 20 ? "buenas tardes" : "buenas noches";
+    const raw = (pref.get("name", "") || localStorage.getItem("apx_user") || "").trim();
+    const name = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "";
+    return name ? `${s}, ${name}` : s;
+  }
+
   /** Título de página como prompt de kali:  ┌──(usuario㉿apex)-[~/página]  └─$ página */
   const head = (title, kana, ...extra) => {
     const user = (localStorage.getItem("apx_user") || "apex").toLowerCase().replace(/[^a-z0-9._-]/g, "") || "apex";
@@ -153,5 +161,5 @@ const Apex = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const isPrivateIp = ip => /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip) || ip === "localhost";
 
-  return { alpha, T, invoke, ps, http, store, pref, notify, openUri, openApp, PALETTES, get P() { return P; }, applyPalette, col, h, s, icon, ring, note, kv, loading, label, btn, head, flash, sheet, closeSheet, copy, fmtBytes, fmtDate, daysSince, sleep, isPrivateIp };
+  return { greeting, alpha, T, invoke, ps, http, store, pref, notify, openUri, openApp, PALETTES, get P() { return P; }, applyPalette, col, h, s, icon, ring, note, kv, loading, label, btn, head, flash, sheet, closeSheet, copy, fmtBytes, fmtDate, daysSince, sleep, isPrivateIp };
 })();
