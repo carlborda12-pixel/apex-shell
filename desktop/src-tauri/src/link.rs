@@ -213,6 +213,11 @@ fn read_request(s: &mut TcpStream) -> Option<String> {
     if !head.starts_with("POST /apex ") {
         return None;
     }
+    // un navegador siempre manda Origin o Referer: la app del celular nunca. Se corta sin responder.
+    let lower = head.to_ascii_lowercase();
+    if lower.contains("\r\norigin:") || lower.contains("\r\nreferer:") || lower.contains("\r\nsec-fetch-") {
+        return None;
+    }
     let len: usize = head
         .lines()
         .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))

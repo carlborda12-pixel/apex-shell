@@ -156,7 +156,7 @@ try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -Argume
 "#;
 
 const RULES: &str = r#"
-ConvertTo-Json -InputObject @(Get-NetFirewallRule -DisplayName 'ApexDeck: *' -ErrorAction SilentlyContinue | Where-Object { $_.Direction -eq 'Outbound' } | ForEach-Object { @{ rule = $_.DisplayName; path = [string](($_ | Get-NetFirewallApplicationFilter).Program) } }) -Compress
+ConvertTo-Json -InputObject @(Get-NetFirewallRule -DisplayName 'ApexDeck: *' -ErrorAction SilentlyContinue | Where-Object { $_.Direction -eq 'Outbound' } | ForEach-Object { @{ rule = $_.DisplayName; path = [string](($_ | Get-NetFirewallApplicationFilter).Program); package = [string]$_.Owner } }) -Compress
 "#;
 
 /// Arranque con Windows (en segundo plano, en la bandeja).
@@ -319,6 +319,24 @@ try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -Argume
 [bool](Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) | ConvertTo-Json -Compress
 "#;
 
+/// Bloqueo de apps de la Tienda (AppContainer): la regla por ruta del .exe no siempre las frena,
+/// hay que hacerla por el SID del paquete.
+const BLOCKPKG: &str = r#"
+$path = $env:APX_ARG0
+$name = ($env:APX_ARG1 -replace '[^\w .-]', '').Trim()
+$pkg = Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { $_.InstallLocation -and $path.StartsWith($_.InstallLocation, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+if (-not $pkg) { throw 'no se encontró el paquete de esa app' }
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class ApxSid { [DllImport("userenv.dll", CharSet = CharSet.Unicode)] public static extern int DeriveAppContainerSidFromAppContainerName(string n, out IntPtr sid); [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] public static extern bool ConvertSidToStringSid(IntPtr sid, out string s); }'
+$p = [IntPtr]::Zero
+if ([ApxSid]::DeriveAppContainerSidFromAppContainerName($pkg.PackageFamilyName, [ref]$p) -ne 0) { throw 'no se pudo obtener el SID del paquete' }
+$sid = ''; [void][ApxSid]::ConvertSidToStringSid($p, [ref]$sid)
+$rule = "ApexDeck: bloquear $name"
+$cmd = "New-NetFirewallRule -DisplayName '$rule' -Direction Outbound -Package '$sid' -Action Block -Profile Any | Out-Null; New-NetFirewallRule -DisplayName '$rule' -Direction Inbound -Package '$sid' -Action Block -Profile Any | Out-Null"
+$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile', '-EncodedCommand', $enc } catch { 'cancelado'; return }
+[bool](Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) | ConvertTo-Json -Compress
+"#;
+
 fn script(name: &str) -> Option<&'static str> {
     Some(match name {
         "shield" => SHIELD,
@@ -346,6 +364,7 @@ fn script(name: &str) -> Option<&'static str> {
         "clipset" => CLIPSET,
         "clipget" => CLIPGET,
         "linkfw" => LINKFW,
+        "blockpkg" => BLOCKPKG,
         _ => return None,
     })
 }
@@ -377,7 +396,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
 mod tests {
     #[test]
     fn known_scripts() {
-        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep", "net", "wifi", "capture", "bright", "radios", "clipset", "clipget", "linkfw"] {
+        for n in ["shield", "conns", "apps", "tls", "ping", "trace", "ports", "resolve", "fileinfo", "sigs", "block", "unblock", "rules", "autostart", "lock", "startup", "sleep", "net", "wifi", "capture", "bright", "radios", "clipset", "clipget", "linkfw", "blockpkg"] {
             assert!(super::script(n).is_some(), "{n}");
         }
         assert!(super::script("rm").is_none());

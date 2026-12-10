@@ -14,6 +14,7 @@ mod procs;
 mod watch;
 mod link;
 mod explorer;
+mod netmon;
 
 use std::fs;
 use std::path::PathBuf;
@@ -143,6 +144,40 @@ fn link_reset(app: AppHandle) -> link::Status {
 #[tauri::command]
 fn link_send(kind: String, value: String) {
     link::send_to_phone(&kind, &value);
+}
+
+#[derive(serde::Serialize)]
+struct NetLive {
+    conns: Vec<netmon::Live>,
+    programs: Vec<netmon::Program>,
+}
+
+#[tauri::command]
+fn net_live() -> NetLive {
+    let (conns, programs) = netmon::live();
+    NetLive { conns, programs }
+}
+
+#[derive(serde::Serialize)]
+struct NetHistory {
+    learn_until: u64,
+    recs: Vec<netmon::Rec>,
+}
+
+#[tauri::command]
+fn net_history() -> NetHistory {
+    let (learn_until, recs) = netmon::history();
+    NetHistory { learn_until, recs }
+}
+
+#[tauri::command]
+fn net_history_clear() {
+    netmon::clear_history();
+}
+
+#[tauri::command]
+async fn net_exposure() -> Result<Vec<netmon::Exposed>, String> {
+    tauri::async_runtime::spawn_blocking(netmon::exposure).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -439,6 +474,7 @@ fn main() {
             }
             watch::start(app.handle().clone());
             link::start(app.handle().clone());
+            netmon::start(app.handle().clone());
 
             if shell_mode {
                 let _ = app.global_shortcut().register(rescue);
@@ -523,7 +559,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             run_ps, http, speed_down, speed_up, latency, notify, pick_file, open_target, autostart, store_get, store_set, show_main,
             hide_launcher, launcher_toggle, quit_app, shell_tasks, shell_icon, shell_window, shell_desktop, shell_bar_panel, shell_sys, shell_volume,
-            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open, notices_list, notices_clear, tray_items, tray_click, shell_ws, capture, update_check, update_install, procs_list, proc_kill, proc_reveal, file_sha256, link_status, link_enable, link_reset, link_send
+            shell_power, shell_status, shell_enable, shell_disable, net_conns, desktop_items, desktop_icon, desktop_open, bar_open, notices_list, notices_clear, tray_items, tray_click, shell_ws, capture, update_check, update_install, procs_list, proc_kill, proc_reveal, file_sha256, link_status, link_enable, link_reset, link_send, net_live, net_history, net_history_clear, net_exposure
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar apex deck");
