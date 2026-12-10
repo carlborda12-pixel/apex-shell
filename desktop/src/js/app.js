@@ -19,7 +19,9 @@ const Home = (() => {
       ["globe", "conexiones", `${cs.length} países · ${Conns.count()} conexiones`, 0, "conns"],
       ["radar", "mis sistemas", sites.length ? `${up}/${sites.length} en línea` : "agregá tus sistemas", sites.length && up < sites.length ? 3 : 0, "systems"],
       ["flask", "laboratorio", "16 herramientas", 0, "lab"],
+      ["cap", "academia", Home._ac ? `${Home._ac.done}/${Home._ac.all} lecciones · ${Home._ac.rank}` : "aprendé ciberseguridad desde cero", 0, "learn"],
     ];
+    if (!Home._ac) Academy.progress().then(p => { Home._ac = p; }).catch(() => {});
     root.replaceChildren(...[
       h("div", { class: "row", style: "gap:26px;align-items:flex-end;margin:6px 0 18px" }, h("div", null, greet, clock, date), h("div", { class: "grow" }),
         h("div", { class: "s", style: "text-align:right" }, "alt+espacio abre el lanzador", h("br"), "apex deck · apextech")),
@@ -162,11 +164,12 @@ const Settings = (() => {
 
 const App = (() => {
   const { h, icon } = Apex;
-  const PAGES = [["home", "inicio", "home", Home], ["shield", "escudo", "shield", Shield], ["conns", "conexiones", "globe", Conns], ["procs", "procesos", "cpu", Procs], ["lab", "laboratorio", "flask", Lab], ["systems", "mis sistemas", "radar", Systems], ["settings", "ajustes", "gear", Settings]];
+  const PAGES = [["home", "inicio", "home", Home], ["shield", "escudo", "shield", Shield], ["conns", "conexiones", "globe", Conns], ["procs", "procesos", "cpu", Procs], ["lab", "laboratorio", "flask", Lab], ["learn", "academia", "cap", Academy], ["systems", "mis sistemas", "radar", Systems], ["settings", "ajustes", "gear", Settings]];
   const app = { page: "home" };
   /** Destino del menú: "shield", "lab", "lab:dns"… */
   function open(to) {
     const [p, arg] = String(to).split(":");
+    if (p === "learn" && arg) Academy.open(arg);
     go(p); if (p === "lab" && arg) Lab.open(document.getElementById("page"), arg);
     closeMenu();
   }

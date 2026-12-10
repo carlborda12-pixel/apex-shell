@@ -77,6 +77,9 @@ const Apex = (() => {
   function s(tag, attrs, ...kids) { const e = document.createElementNS(svgNS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); for (const k of kids.flat()) if (k) e.append(k); return e; }
 
   const ICONS = {
+    cap: "M2 9l10-5 10 5-10 5zM6 11.2V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.8M22 9v6",
+    star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
+    play: "M7 4.5l12 7.5-12 7.5z",
     home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
     term: "M3 5h18v14H3zM7 9.5l3 2.5-3 2.5M12.5 15h5",
     bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",

@@ -144,6 +144,10 @@ La versión de escritorio está en `desktop/` (Tauri 2: Rust + HTML/JS, ~10 MB, 
 
 Se compila solo en GitHub Actions (`.github/workflows/deck.yml`) y se publica como `ApexDeck-…-setup.exe` en Releases.
 
+### Academia (Apex Deck)
+
+Ruta de ciberseguridad de cero a avanzado dentro de Apex Deck: 8 niveles (fundamentos, terminal, redes, criptografía, web, defensa, hacking ético y avanzado), 34 lecciones con quiz, modo repaso y una terminal linux simulada (`desktop/src/js/term.js`) con 15 laboratorios tipo CTF. La terminal no ejecuta nada en la PC: todo pasa en memoria.
+
 ## Vincular el celular con la PC
 
 En Apex Deck: Ajustes → vincular celular → aparece un QR. En Apex Shell: escudo → pc vinculada → escanear.

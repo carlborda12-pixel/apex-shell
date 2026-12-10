@@ -11,6 +11,7 @@ const ApexMenu = [
   ["07", "ingeniería social", "eye", [["quiz de phishing", "eye", "lab:quiz"]]],
   ["08", "monitoreo", "clock", [["mis sistemas", "radar", "systems"]]],
   ["09", "referencia", "list", [["machetes", "list", "lab:cheats"], ["laboratorio completo", "flask", "lab"]]],
+  ["10", "academia", "cap", [["ruta de aprendizaje", "cap", "learn"], ["terminal de práctica", "term", "learn:term"], ["repaso", "star", "learn:review"]]],
 ];
 /** Todas las herramientas en una lista plana (para buscar). */
 const ApexMenuItems = ApexMenu.flatMap(([num, cat, , items]) => items.map(([n, ic, to]) => ({ n, ic, to, cat: `${num} - ${cat}` })))
