@@ -480,7 +480,7 @@ class GuardUi(private val a: MainActivity, private val s: ShieldPage) {
 
     // =================================================================== mapa de conexiones
     private var mapApp: String? = null
-    private var mapSel: String? = null
+    var mapSel: String? = null
 
     fun mapView(): View {
         val c = s.page("GEO.MAP", "地図", "mapa de conexiones")

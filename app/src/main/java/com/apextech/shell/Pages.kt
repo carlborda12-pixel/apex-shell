@@ -61,7 +61,17 @@ class HomePage(a: MainActivity) : Page(a) {
     override val root = scroll(content)
     val clock = OrbitalClock(a)
     val constellation = ConstellationView(a)
-    val starStyle = a.prefs.sp.getString("home_style", "constelacion") == "constelacion"
+    val style: String = a.prefs.sp.run {
+        // desde la 3.7 el inicio por defecto es el mapa (una sola vez: después respeta lo que elijas)
+        if (!getBoolean("home_map_v1", false)) edit().putString("home_style", "mapa").putBoolean("home_map_v1", true).apply()
+        getString("home_style", "mapa") ?: "mapa"
+    }
+    val starStyle = style == "constelacion"
+    val mapStyle = style == "mapa"
+    val map = HomeMapView(a)
+    private val mapInfo = a.text("", 10.5f, T.p.muted, mono = true, center = true)
+    private val mapChips = a.btnRow()
+    private val mapTick = object : Runnable { override fun run() { updateMap(); if (mapStyle && root.isShown) MAIN.postDelayed(this, 4000) } }
     private val bigTime = HackText(a)
     private val bigDate = a.text("", 11f, T.p.muted, mono = true, center = true, spacing = 0.12f)
     private val legend = a.btnRow()
@@ -91,7 +101,20 @@ class HomePage(a: MainActivity) : Page(a) {
         val head = a.hbox(Gravity.CENTER)
         head.addView(headLabel); head.addView(sysTag, lp(WRAP, WRAP).m(l = a.dp(8)))
         content.addView(head, lp(WRAP, WRAP))
-        if (starStyle) {
+        if (mapStyle) {
+            bigTime.setTypeface(Fonts.monoBold(a)); bigTime.setTextSizePx(a.sp(if (a.spec.compact) 46f else 56f) * UiScale.f); bigTime.setColor(T.p.text)
+            content.addView(bigTime, lp(WRAP, WRAP).m(t = a.dp(8)))
+            content.addView(bigDate, lp(WRAP, WRAP).m(t = a.dp(2)))
+            map.background = Bg.card(a, 22)
+            content.addView(map, lp().m(t = a.dp(12)))
+            content.addView(mapInfo, lp().m(t = a.dp(8)))
+            content.addView(mapChips, lp().m(t = a.dp(6)))
+            map.onTap = { code -> openMap(code) }
+            map.onLong = { a.fx.long(map); onClockLong() }
+            mapInfo.setOnClickListener { openMap(null) }
+            bigTime.setOnClickListener { onClockTap() }
+            bigTime.setOnLongClickListener { a.fx.long(it); onClockLong(); true }
+        } else if (starStyle) {
             bigTime.setTypeface(Fonts.monoBold(a)); bigTime.setTextSizePx(a.sp(if (a.spec.compact) 46f else 56f) * UiScale.f); bigTime.setColor(T.p.text)
             content.addView(bigTime, lp(WRAP, WRAP).m(t = a.dp(8)))
             content.addView(bigDate, lp(WRAP, WRAP).m(t = a.dp(2)))
@@ -188,8 +211,33 @@ class HomePage(a: MainActivity) : Page(a) {
         TickerFeed.build(a) { ticker.set(it) }
     }
 
+    /** Abre el mapa completo del escudo (con el país marcado si tocaste uno). */
+    private fun openMap(code: String?) {
+        a.go("escudo")
+        if (FwStore.running) { a.shield.guard.mapSel = code; a.shield.show("map") } else a.shield.show("fw")
+    }
+
+    fun updateMap() {
+        if (!mapStyle) return
+        map.fwOn = FwStore.running
+        if (a.prefs.panic || a.prefs.guest || !FwStore.running) {
+            map.dests = emptyList(); map.status = if (FwStore.running) "" else "sin datos"
+            mapChips.removeAllViews()
+            mapInfo.text = if (a.prefs.panic || a.prefs.guest) "" else "prendé el firewall del escudo para ver a dónde se conectan tus apps →"
+            mapInfo.setTextColor(T.p.accent); return
+        }
+        val stats = FwStore.countries.values.map { cs -> synchronized(cs) { HomeMapView.Dest(cs.code, cs.hits, cs.trackers) } }.filter { it.hits > 0 }.sortedByDescending { it.hits }
+        map.dests = stats
+        val total = stats.sumOf { it.hits }; val tr = stats.sumOf { it.trackers }
+        map.status = "${stats.size} países · $tr rastreadores"
+        mapInfo.setTextColor(T.p.muted)
+        mapInfo.text = if (total == 0) "firewall activo · esperando conexiones" else "$total conexiones · ${stats.count { it.code != "AR" }} países fuera de argentina"
+        mapChips.removeAllViews()
+        for (d in stats.take(5)) mapChips.addView(a.chip("${WorldData.flag(d.code)} ${d.code} ${d.hits}", false, if (d.trackers * 2 > d.hits) T.p.danger else T.p.secondary) { openMap(d.code) })
+    }
+
     fun updateConstellation() {
-        updateTicker()
+        updateTicker(); updateMap()
         if (!starStyle) return
         if (a.prefs.panic || a.prefs.guest) { constellation.setNodes(emptyList()); return }
         constellation.setNodes(ConstellationData.build(a))
@@ -201,8 +249,8 @@ class HomePage(a: MainActivity) : Page(a) {
             Sheet.Row((if (a.prefs.sp.getBoolean("ticker", true)) "[x]" else "[ ]") + " ticker de novedades", 0, R.drawable.ic_list) {
                 a.prefs.sp.edit().putBoolean("ticker", !a.prefs.sp.getBoolean("ticker", true)).apply(); a.rebuildUi()
             },
-            Sheet.Row("estilo de inicio: ${if (starStyle) "orbital" else "constelación"}", T.p.secondary, R.drawable.ic_refresh) {
-                a.prefs.sp.edit().putString("home_style", if (starStyle) "orbital" else "constelacion").apply(); a.rebuildUi()
+            Sheet.Row("estilo de inicio: ${mapOf("mapa" to "mapa", "constelacion" to "constelación", "orbital" to "orbital")[style]} → ${mapOf("mapa" to "constelación", "constelacion" to "orbital", "orbital" to "mapa")[style]}", T.p.secondary, R.drawable.ic_refresh) {
+                a.prefs.sp.edit().putString("home_style", when (style) { "mapa" -> "constelacion"; "constelacion" -> "orbital"; else -> "mapa" }).apply(); a.rebuildUi()
             },
             Sheet.Row("ajustes", T.p.primary, R.drawable.ic_gear) { a.openSettings() },
             Sheet.Row("cambiar tema · ${T.p.next().label}", 0, R.drawable.ic_refresh) { a.changePalette(T.p.next()) },
@@ -222,7 +270,7 @@ class HomePage(a: MainActivity) : Page(a) {
         val t = timeFmt.format(now)
         clock.time.setText(t)
         clock.date.text = dateFmt.format(now).lowercase().replace(".", "")
-        if (starStyle) {
+        if (starStyle || mapStyle) {
             bigTime.setText(t); bigDate.text = clock.date.text
             if (glitchOnChange && lastMinute.isNotEmpty() && t != lastMinute && a.prefs.glitch && !a.eco()) bigTime.glitch()
         }
@@ -324,7 +372,8 @@ class HomePage(a: MainActivity) : Page(a) {
     }
 
     fun intro() {
-        if (starStyle) { bigTime.scramble(600, 80); constellation.alpha = 0f; constellation.scaleX = 0.85f; constellation.scaleY = 0.85f; constellation.anim(600).alpha(1f).scaleX(1f).scaleY(1f).start() }
+        if (mapStyle) { bigTime.scramble(600, 80); map.alpha = 0f; map.translationY = a.dp(12).toFloat(); map.anim(600).alpha(1f).translationY(0f).start() }
+        else if (starStyle) { bigTime.scramble(600, 80); constellation.alpha = 0f; constellation.scaleX = 0.85f; constellation.scaleY = 0.85f; constellation.anim(600).alpha(1f).scaleX(1f).scaleY(1f).start() }
         else { clock.time.scramble(600, 80); clock.arcs.reveal() }
         var k = 0
         for (v in listOf(weatherRow, feedCard, mini)) if (v.visibility == View.VISIBLE) v.popIn(k++, 70)
@@ -334,10 +383,12 @@ class HomePage(a: MainActivity) : Page(a) {
     override fun onShow() {
         if (a.prefs.spin && !a.eco()) clock.ticks.startSpin()
         constellation.animate = a.prefs.spin && !a.eco()
+        map.animate = a.prefs.spin && !a.eco()
         ticker.animate = !a.eco()
         updateConstellation(); intro()
+        if (mapStyle) { MAIN.removeCallbacks(mapTick); MAIN.postDelayed(mapTick, 4000) }
     }
-    override fun onHide() { clock.ticks.stopSpin(); constellation.animate = false; ticker.animate = false }
+    override fun onHide() { clock.ticks.stopSpin(); constellation.animate = false; map.animate = false; ticker.animate = false; MAIN.removeCallbacks(mapTick) }
 }
 
 // ============================================================================

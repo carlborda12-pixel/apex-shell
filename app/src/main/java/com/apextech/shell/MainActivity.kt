@@ -110,6 +110,7 @@ class MainActivity : Activity() {
         FwStore.pulses += { e -> MAIN.post {
             if (current == "inicio") {
                 home.constellation.pulse(if (e.blocked) "threat" else "app:" + e.app, if (e.blocked) T.p.danger else T.p.accent, !e.blocked)
+                if (home.mapStyle && !prefs.panic && !prefs.guest) home.map.pulse(e.country, if (e.blocked) T.p.danger else T.p.accent)
                 TickerFeed.fromEntry(e)?.let { home.ticker.push(it) }
             }
         } }
@@ -674,7 +675,7 @@ class MainActivity : Activity() {
         (prefs.ecoAuto && getSystemService(PowerManager::class.java).isPowerSaveMode)
 
     fun applyEffects() {
-        if (current == "inicio") { if (prefs.spin && !eco()) home.clock.ticks.startSpin() else home.clock.ticks.stopSpin(); home.constellation.animate = prefs.spin && !eco(); home.ticker.animate = !eco() }
+        if (current == "inicio") { if (prefs.spin && !eco()) home.clock.ticks.startSpin() else home.clock.ticks.stopSpin(); home.constellation.animate = prefs.spin && !eco(); home.map.animate = prefs.spin && !eco(); home.ticker.animate = !eco() }
         home.updateStats()
     }
 
