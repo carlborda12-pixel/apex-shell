@@ -19,6 +19,8 @@ Usa los mismos datos de países y fuentes que la app de Android (`desktop/src/da
 |---|---|---|
 | Lector de QR desde imágenes (`desktop/src/vendor/jsQR.js`) | [jsQR](https://github.com/cozmo/jsQR) | Apache 2.0 (ver `jsQR.LICENSE.txt`) |
 | Generador de QR para vincular el celular (`desktop/src/vendor/qrcode.js`) | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) de Kazuhiko Arase | MIT |
+| IP → red / ASN (`desktop/src/data/asn.bin`) | [iptoasn.com](https://iptoasn.com) vía [ip-location-db](https://github.com/sapics/ip-location-db) · iptoasn-asn | PDDL 1.0 |
+| Descompresión gzip | [flate2](https://github.com/rust-lang/flate2-rs) | MIT / Apache 2.0 |
 | Marco de la app de escritorio | [Tauri](https://tauri.app) y sus plugins | MIT / Apache 2.0 |
 | Vulnerabilidades explotadas | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) (se descarga al usarla) | dominio público (gobierno de EE. UU.) |
 

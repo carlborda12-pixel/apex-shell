@@ -167,3 +167,14 @@ html.still .ticker .tk { padding-left: 0; }
 .prow canvas, .prow .pgl { width: 24px; height: 24px; }
 .prow .pgl { border-radius: 6px; border: 1px solid var(--line2); display: grid; place-items: center; font-family: var(--mono); font-size: 10px; color: var(--primary); }
 .prow .pn .t { font-size: 13px; } .prow .pc, .prow .pm, .prow .pnet { font-size: 12px; text-align: right; } .prow .pnet { color: var(--secondary); }
+
+/* conexiones */
+.nbox { border: 1px solid var(--line); border-left: 3px solid var(--primary); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+.nbox.warn { border-left-color: var(--accent); } .nbox.bad { border-left-color: var(--danger); }
+.prog { margin-top: 8px; padding: 12px 14px; } .prog.bad { border-color: var(--danger); }
+.prog .click { cursor: pointer; min-width: 0; } .prog .click:hover .t { color: var(--primary); }
+.dests { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dest { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 3px 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phead.xp, .prow.xp { grid-template-columns: 44px 64px minmax(0, 1.2fr) 110px minmax(0, 1.6fr); cursor: default; }
+.phead.xp { margin-top: 12px; }
+.hrow { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; } .hrow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

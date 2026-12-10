@@ -36,12 +36,12 @@ const Home = (() => {
       audits.length ? h("div", { class: "grid" }, audits.slice(0, 4).map(a => h("div", { class: "card row" }, h("div", { class: "mono", style: `font-size:26px;color:${/[AB]/.test(a.grade) ? Apex.P.primary : a.grade === "C" ? Apex.P.accent : Apex.P.danger}` }, a.grade), h("div", { class: "grow" }, h("div", { class: "t ell" }, a.name), h("div", { class: "s" }, Apex.fmtDate(a.at)))))) : null].filter(Boolean));
     // ticker con lo que ya sabemos (sin pedidos extra)
     const items = [];
-    for (const c of Conns.takeFirstCountries().concat(Home._firsts || []).slice(-4)) items.push([`◎ primera conexión a ${World.name(c.cc)} · ${c.app}`, Apex.P.secondary]);
+    Conns.takeFirstCountries();
     for (const s of sites) { const x = st[s.url]; if (x) items.push(x.up ? [`▲ ${s.name} en línea · ${x.ms} ms`, Apex.P.primary] : [`▼ ${s.name} caído`, Apex.P.danger]); if (x?.cert != null && x.cert < 21) items.push([`cert de ${s.name} vence en ${x.cert} d`, Apex.P.accent]); }
     if (sc != null) items.push([`escudo ${sc}/100 · ${issues} puntos para corregir`, sc >= 80 ? Apex.P.primary : Apex.P.accent]);
     const kev = await Apex.store.get("kev", null);
     if (kev) { const lim = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10); kev.vulnerabilities.filter(v => v.dateAdded >= lim).slice(0, 4).forEach(v => items.push([`${v.cveID.toLowerCase()} · ${v.vendorProject.toLowerCase()} ${v.product.toLowerCase()} · explotada`, Apex.P.accent])); }
-    items.push([`${cs.length} países · ${Conns.count()} conexiones vistas desde que abriste apex deck`, Apex.P.muted]);
+    items.push([`${cs.length} países · ${Conns.count()} conexiones activas ahora`, Apex.P.muted]);
     const tk = h("div", { class: "tk", style: `animation-duration:${Math.max(30, items.length * 9)}s` }, items.map(([t, c]) => h("span", { style: `color:${c}` }, t + "   ◆")));
     ticker.append(tk);
     const tick = setInterval(() => { if (!clock.isConnected) return clearInterval(tick); const d = new Date(); clock.textContent = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }); greet.lastChild.textContent = Apex.greeting(d); }, 10000);
@@ -117,14 +117,15 @@ const Settings = (() => {
           btn("apagar", "d", async () => { await Apex.invoke("link_enable", { on: false }); render(root); })))));
   }
   async function watchCard(root) {
-    const w = { startup: true, ports: true, usb: true, unsigned: true, allow: [], ...(await Apex.store.get("watch", {})) };
+    const w = { startup: true, ports: true, usb: true, unsigned: true, netnew: true, allow: [], ...(await Apex.store.get("watch", {})) };
     const t = (k, name, sub) => h("div", { class: "card row click", onclick: async () => { w[k] = !w[k]; await Apex.store.set("watch", w); render(root); } },
       h("div", { class: "grow" }, h("div", { class: "t" }, name), h("div", { class: "s" }, sub)), h("span", { class: "tag " + (w[k] ? "c-ok" : "c-mut") }, w[k] ? "activado" : "apagado"));
     return h("div", null, h("div", { class: "grid2" },
       t("startup", "programas nuevos al inicio de windows", "te avisa si algo se agrega para arrancar solo"),
       t("ports", "puertos nuevos abiertos a la red", "un programa que empieza a aceptar conexiones de otros equipos"),
       t("usb", "usb y discos conectados", "y si traen autorun o ejecutables en la raíz"),
-      t("unsigned", "programas sin firma que se conectan", "cada programa se revisa una vez; los confiables los marcás en procesos")),
+      t("unsigned", "programas sin firma que se conectan", "cada programa se revisa una vez; los confiables los marcás en procesos"),
+      t("netnew", "red: programa o destino nuevo", "un programa que nunca había usado internet, o un país / red (asn) nuevos para uno conocido · después de 24 h aprendiendo")),
       w.allow.length ? h("div", { class: "s", style: "margin-top:8px" }, `confiables (sin aviso): ${w.allow.map(a => a.split("\\").pop()).join(" · ")}`) : null);
   }
   function updateCard(root) {
