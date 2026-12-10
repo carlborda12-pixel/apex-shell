@@ -62,16 +62,18 @@ class HomePage(a: MainActivity) : Page(a) {
     val clock = OrbitalClock(a)
     val constellation = ConstellationView(a)
     val style: String = a.prefs.sp.run {
-        // desde la 3.7 el inicio por defecto es el mapa (una sola vez: después respeta lo que elijas)
-        if (!getBoolean("home_map_v1", false)) edit().putString("home_style", "mapa").putBoolean("home_map_v1", true).apply()
-        getString("home_style", "mapa") ?: "mapa"
+        // desde la 3.8 el inicio por defecto es el globo (una sola vez: después respeta lo que elijas)
+        if (!getBoolean("home_globe_v1", false)) edit().putString("home_style", "globo").putBoolean("home_globe_v1", true).putBoolean("home_map_v1", true).apply()
+        getString("home_style", "globo") ?: "globo"
     }
+    val globeStyle = style == "globo"
+    val globe = GlobeView(a)
     val starStyle = style == "constelacion"
     val mapStyle = style == "mapa"
     val map = HomeMapView(a)
     private val mapInfo = a.text("", 10.5f, T.p.muted, mono = true, center = true)
     private val mapChips = a.btnRow()
-    private val mapTick = object : Runnable { override fun run() { updateMap(); if (mapStyle && root.isShown) MAIN.postDelayed(this, 4000) } }
+    private val mapTick = object : Runnable { override fun run() { updateMap(); if ((mapStyle || globeStyle) && root.isShown) MAIN.postDelayed(this, 4000) } }
     private val bigTime = HackText(a)
     private val bigDate = a.text("", 11f, T.p.muted, mono = true, center = true, spacing = 0.12f)
     private val legend = a.btnRow()
@@ -101,7 +103,18 @@ class HomePage(a: MainActivity) : Page(a) {
         val head = a.hbox(Gravity.CENTER)
         head.addView(headLabel); head.addView(sysTag, lp(WRAP, WRAP).m(l = a.dp(8)))
         content.addView(head, lp(WRAP, WRAP))
-        if (mapStyle) {
+        if (globeStyle) {
+            bigTime.setTypeface(Fonts.monoBold(a)); bigTime.setTextSizePx(a.sp(if (a.spec.compact) 46f else 56f) * UiScale.f); bigTime.setColor(T.p.text)
+            content.addView(bigTime, lp(WRAP, WRAP).m(t = a.dp(8)))
+            content.addView(bigDate, lp(WRAP, WRAP).m(t = a.dp(2)))
+            content.addView(globe, lp().m(t = a.dp(10)))
+            content.addView(mapInfo, lp().m(t = a.dp(2)))
+            globe.onTap = { code -> openMap(code) }
+            globe.onLong = { a.fx.long(globe); onClockLong() }
+            mapInfo.setOnClickListener { openMap(null) }
+            bigTime.setOnClickListener { onClockTap() }
+            bigTime.setOnLongClickListener { a.fx.long(it); onClockLong(); true }
+        } else if (mapStyle) {
             bigTime.setTypeface(Fonts.monoBold(a)); bigTime.setTextSizePx(a.sp(if (a.spec.compact) 46f else 56f) * UiScale.f); bigTime.setColor(T.p.text)
             content.addView(bigTime, lp(WRAP, WRAP).m(t = a.dp(8)))
             content.addView(bigDate, lp(WRAP, WRAP).m(t = a.dp(2)))
@@ -171,6 +184,8 @@ class HomePage(a: MainActivity) : Page(a) {
 
         clock.setOnClickListener { onClockTap() }
         clock.setOnLongClickListener { a.fx.long(it); onClockLong(); true }
+        // en el globo, las notificaciones van justo debajo
+        if (globeStyle) { content.removeView(feedCard); content.addView(feedCard, content.indexOfChild(mapInfo) + 1, lp().m(t = a.dp(12))) }
     }
 
     private fun btn(icon: Int, main: Boolean, onClick: () -> Unit): View {
@@ -211,6 +226,9 @@ class HomePage(a: MainActivity) : Page(a) {
         TickerFeed.build(a) { ticker.set(it) }
     }
 
+    private val NAMES = mapOf("globo" to "globo", "mapa" to "mapa", "constelacion" to "constelación", "orbital" to "orbital")
+    private val NEXT = mapOf("globo" to "mapa", "mapa" to "constelacion", "constelacion" to "orbital", "orbital" to "globo")
+
     /** Abre el mapa completo del escudo (con el país marcado si tocaste uno). */
     private fun openMap(code: String?) {
         a.go("escudo")
@@ -218,21 +236,26 @@ class HomePage(a: MainActivity) : Page(a) {
     }
 
     fun updateMap() {
-        if (!mapStyle) return
-        map.fwOn = FwStore.running
+        if (!mapStyle && !globeStyle) return
+        map.fwOn = FwStore.running; globe.fwOn = FwStore.running
         if (a.prefs.panic || a.prefs.guest || !FwStore.running) {
             map.dests = emptyList(); map.status = if (FwStore.running) "" else "sin datos"
+            if (globe.dests.isNotEmpty()) globe.dests = emptyList(); globe.status = ""
             mapChips.removeAllViews()
             mapInfo.text = if (a.prefs.panic || a.prefs.guest) "" else "prendé el firewall del escudo para ver a dónde se conectan tus apps →"
             mapInfo.setTextColor(T.p.accent); return
         }
         val stats = FwStore.countries.values.map { cs -> synchronized(cs) { HomeMapView.Dest(cs.code, cs.hits, cs.trackers) } }.filter { it.hits > 0 }.sortedByDescending { it.hits }
-        map.dests = stats
         val total = stats.sumOf { it.hits }; val tr = stats.sumOf { it.trackers }
-        map.status = "${stats.size} países · $tr rastreadores"
+        if (globeStyle) {
+            val g = stats.map { GlobeView.Dest(it.code, it.hits, it.trackers) }
+            if (g.map { it.code } != globe.dests.map { it.code }) globe.dests = g
+            globe.status = "${stats.size} países · $tr rastreadores"
+        } else { map.dests = stats; map.status = "${stats.size} países · $tr rastreadores" }
         mapInfo.setTextColor(T.p.muted)
         mapInfo.text = if (total == 0) "firewall activo · esperando conexiones" else "$total conexiones · ${stats.count { it.code != "AR" }} países fuera de argentina"
         mapChips.removeAllViews()
+        if (globeStyle) return
         for (d in stats.take(5)) mapChips.addView(a.chip("${WorldData.flag(d.code)} ${d.code} ${d.hits}", false, if (d.trackers * 2 > d.hits) T.p.danger else T.p.secondary) { openMap(d.code) })
     }
 
@@ -249,8 +272,8 @@ class HomePage(a: MainActivity) : Page(a) {
             Sheet.Row((if (a.prefs.sp.getBoolean("ticker", true)) "[x]" else "[ ]") + " ticker de novedades", 0, R.drawable.ic_list) {
                 a.prefs.sp.edit().putBoolean("ticker", !a.prefs.sp.getBoolean("ticker", true)).apply(); a.rebuildUi()
             },
-            Sheet.Row("estilo de inicio: ${mapOf("mapa" to "mapa", "constelacion" to "constelación", "orbital" to "orbital")[style]} → ${mapOf("mapa" to "constelación", "constelacion" to "orbital", "orbital" to "mapa")[style]}", T.p.secondary, R.drawable.ic_refresh) {
-                a.prefs.sp.edit().putString("home_style", when (style) { "mapa" -> "constelacion"; "constelacion" -> "orbital"; else -> "mapa" }).apply(); a.rebuildUi()
+            Sheet.Row("estilo de inicio: ${NAMES[style] ?: style} → ${NAMES[NEXT[style] ?: "globo"]}", T.p.secondary, R.drawable.ic_refresh) {
+                a.prefs.sp.edit().putString("home_style", NEXT[style] ?: "globo").apply(); a.rebuildUi()
             },
             Sheet.Row("ajustes", T.p.primary, R.drawable.ic_gear) { a.openSettings() },
             Sheet.Row("cambiar tema · ${T.p.next().label}", 0, R.drawable.ic_refresh) { a.changePalette(T.p.next()) },
@@ -270,7 +293,7 @@ class HomePage(a: MainActivity) : Page(a) {
         val t = timeFmt.format(now)
         clock.time.setText(t)
         clock.date.text = dateFmt.format(now).lowercase().replace(".", "")
-        if (starStyle || mapStyle) {
+        if (starStyle || mapStyle || globeStyle) {
             bigTime.setText(t); bigDate.text = clock.date.text
             if (glitchOnChange && lastMinute.isNotEmpty() && t != lastMinute && a.prefs.glitch && !a.eco()) bigTime.glitch()
         }
@@ -315,13 +338,14 @@ class HomePage(a: MainActivity) : Page(a) {
         feedTag.text = "${list.size} NEW"
         if (list.isEmpty()) { feedRows.addView(a.text("sin actividad", 12f, T.p.muted, mono = true).apply { setPadding(0, a.dp(8), 0, a.dp(6)) }); return }
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-        list.take(3).forEachIndexed { i, n ->
+        val shown = if (globeStyle) 4 else 3
+        list.take(shown).forEachIndexed { i, n ->
             val row = a.hbox(Gravity.TOP)
             val rail = a.vbox(Gravity.CENTER_HORIZONTAL)
             val danger = (n.phish?.level ?: 0) >= 1
             val dotC = if (danger) T.p.danger else if (i == 0) T.p.secondary else T.p.lineStrong
             rail.addView(View(a).apply { background = Bg.circle(a, if (i == 0 || danger) dotC else 0, dotC, 2f) }, lp(a.dp(10), a.dp(10)).m(t = a.dp(4)))
-            if (i < minOf(2, list.size - 1)) rail.addView(View(a).apply { setBackgroundColor(T.p.line) }, lp(a.dp(1), 0, 1f).m(t = a.dp(4)))
+            if (i < minOf(shown - 1, list.size - 1)) rail.addView(View(a).apply { setBackgroundColor(T.p.line) }, lp(a.dp(1), 0, 1f).m(t = a.dp(4)))
             row.addView(rail, lp(a.dp(14), MATCH).m(r = a.dp(12)))
             val col = a.vbox()
             val top = a.hbox(Gravity.CENTER_VERTICAL)
@@ -372,7 +396,8 @@ class HomePage(a: MainActivity) : Page(a) {
     }
 
     fun intro() {
-        if (mapStyle) { bigTime.scramble(600, 80); map.alpha = 0f; map.translationY = a.dp(12).toFloat(); map.anim(600).alpha(1f).translationY(0f).start() }
+        if (globeStyle) { bigTime.scramble(600, 80); globe.alpha = 0f; globe.scaleX = 0.9f; globe.scaleY = 0.9f; globe.anim(700).alpha(1f).scaleX(1f).scaleY(1f).start() }
+        else if (mapStyle) { bigTime.scramble(600, 80); map.alpha = 0f; map.translationY = a.dp(12).toFloat(); map.anim(600).alpha(1f).translationY(0f).start() }
         else if (starStyle) { bigTime.scramble(600, 80); constellation.alpha = 0f; constellation.scaleX = 0.85f; constellation.scaleY = 0.85f; constellation.anim(600).alpha(1f).scaleX(1f).scaleY(1f).start() }
         else { clock.time.scramble(600, 80); clock.arcs.reveal() }
         var k = 0
@@ -383,12 +408,12 @@ class HomePage(a: MainActivity) : Page(a) {
     override fun onShow() {
         if (a.prefs.spin && !a.eco()) clock.ticks.startSpin()
         constellation.animate = a.prefs.spin && !a.eco()
-        map.animate = a.prefs.spin && !a.eco()
+        map.animate = a.prefs.spin && !a.eco(); globe.animate = a.prefs.spin && !a.eco()
         ticker.animate = !a.eco()
         updateConstellation(); intro()
-        if (mapStyle) { MAIN.removeCallbacks(mapTick); MAIN.postDelayed(mapTick, 4000) }
+        if (mapStyle || globeStyle) { MAIN.removeCallbacks(mapTick); MAIN.postDelayed(mapTick, 4000) }
     }
-    override fun onHide() { clock.ticks.stopSpin(); constellation.animate = false; map.animate = false; ticker.animate = false; MAIN.removeCallbacks(mapTick) }
+    override fun onHide() { clock.ticks.stopSpin(); constellation.animate = false; map.animate = false; globe.animate = false; ticker.animate = false; MAIN.removeCallbacks(mapTick) }
 }
 
 // ============================================================================
