@@ -4,7 +4,7 @@
 const AcademyData = [];
 
 AcademyData.push({
-  id: "m0", n: "00", t: "fundamentos", kana: "基礎", ic: "shield",
+  id: "m0", tier: 0, ord: 2, n: "00", t: "fundamentos", kana: "基礎", ic: "shield",
   d: "qué es la seguridad, contraseñas, phishing y los hábitos que frenan la mayoría de los ataques",
   lessons: [
     {
@@ -113,7 +113,7 @@ Qué hacer: no hagas clic desde el mensaje; entrá escribiendo la dirección vos
 });
 
 AcademyData.push({
-  id: "m1", n: "01", t: "la terminal", kana: "端末", ic: "term",
+  id: "m1", tier: 1, ord: 1, n: "01", t: "la terminal", kana: "端末", ic: "term",
   d: "moverte por linux, buscar, filtrar, permisos y procesos: la base de todo lo que sigue",
   lessons: [
     {
@@ -255,7 +255,7 @@ Un proceso con un nombre raro, en /tmp o en una carpeta oculta, gastando 99 % de
 });
 
 AcademyData.push({
-  id: "m2", n: "02", t: "redes", kana: "網", ic: "globe",
+  id: "m2", tier: 1, ord: 2, n: "02", t: "redes", kana: "網", ic: "globe",
   d: "ip, puertos, dns y http: cómo hablan las máquinas y cómo se mira eso",
   lessons: [
     {
@@ -389,7 +389,7 @@ En tu propia red, escanearte es una de las mejores prácticas: descubrís la cá
 });
 
 AcademyData.push({
-  id: "m3", n: "03", t: "criptografía", kana: "暗号", ic: "lock",
+  id: "m3", tier: 1, ord: 3, n: "03", t: "criptografía", kana: "暗号", ic: "lock",
   d: "codificar, resumir y cifrar: qué protege cada cosa y qué no",
   lessons: [
     {

@@ -105,7 +105,7 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
         }, lp(a.dp(44), a.dp(44)).m(r = a.dp(12)))
         val acText = a.vbox()
         acText.addView(a.text("academia", 15f))
-        acText.addView(a.text("de cero a avanzado · 34 lecciones · quiz · terminal con 15 labs", 9.5f, T.p.muted, mono = true))
+        acText.addView(a.text("básico · intermedio · avanzado · para cualquiera · quiz y 17 labs", 9.5f, T.p.muted, mono = true))
         ac.addView(acText, lp(0, WRAP, 1f))
         ac.addView(a.icon(R.drawable.ic_chevron, T.p.primary, 16), lp(a.dp(16), a.dp(16)))
         ac.setOnClickListener { a.fx.tap(it); AcademyActivity.open(a) }

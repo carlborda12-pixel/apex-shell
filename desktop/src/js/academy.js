@@ -5,16 +5,33 @@ const Academy = (() => {
   const { h, icon, btn, head } = Apex;
   let view = { v: "home" }, st = null, root = null, term = null;
 
+  // ------------------------------------------------------------ tramos: básico (para cualquiera), intermedio y avanzado
+  const TIERS = [
+    { n: "básico", code: "B", d: "para cualquiera · no hace falta saber de informática" },
+    { n: "intermedio", code: "I", d: "para quien ya usa la compu con soltura y quiere entender cómo funciona por dentro" },
+    { n: "avanzado", code: "A", d: "para quien quiere dedicarse: ataque, defensa e investigación" },
+  ];
+  AcademyData.sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || (a.ord ?? 9) - (b.ord ?? 9));
+  { const cnt = [0, 0, 0]; for (const m of AcademyData) { const t = m.tier ?? 1; m.tier = t; m.n = TIERS[t].code + (++cnt[t]); } }
+  // simulador de la lección de phishing y nivel de cada laboratorio según la lección que lo usa
+  { const f3 = AcademyData.flatMap(m => m.lessons).find(l => l.id === "f3"); if (f3 && typeof AcademySpotF3 !== "undefined") f3.spot = AcademySpotF3; }
+  for (const m of AcademyData) for (const l of m.lessons) if (l.lab) { const lb = AcademyLabs.get(l.lab); if (lb && !lb.lvSet) { lb.lv = m.n; lb.lvSet = true; } }
+  // glosario: una expresión por palabra (las que tienen mayúsculas distinguen mayúsculas)
+  const GLOSS = (typeof AcademyGlossary === "undefined" ? [] : AcademyGlossary).map(([k, text, al = []]) => {
+    const alts = [k, ...al].sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return { k, text, re: new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts.join("|")})(?![\\p{L}\\p{N}])`, /[A-Z]/.test(k) ? "u" : "iu") };
+  });
+
   // ------------------------------------------------------------ progreso
-  const blank = () => ({ done: {}, labs: {}, xp: 0, days: [], wrong: [], free: false });
-  async function load() { if (!st) st = { ...blank(), ...(await Apex.store.get("academy", {})) }; return st; }
+  const blank = () => ({ done: {}, labs: {}, spots: {}, xp: 0, days: [], wrong: [], free: false, start: null });
+  async function load() { if (!st) { st = { ...blank(), ...(await Apex.store.get("academy", {})) }; if (st.start == null && Object.keys(st.done).length) st.start = 0; } return st; }
   const save = () => Apex.store.set("academy", st);
   function addXp(n) {
     if (n <= 0) return; const before = rank().i; st.xp += n;
     const d = new Date().toISOString().slice(0, 10); if (!st.days.includes(d)) st.days = [...st.days.slice(-60), d];
     save(); if (rank().i > before) Apex.flash(`> subiste de rango: ${rank().n}`);
   }
-  const RANKS = [[0, "novato"], [300, "aprendiz"], [900, "operador"], [1700, "analista"], [2700, "pentester"], [3900, "especialista"], [5200, "élite"]];
+  const RANKS = [[0, "novato"], [400, "aprendiz"], [1200, "operador"], [2400, "analista"], [3800, "pentester"], [5400, "especialista"], [7200, "élite"]];
   function rank(xp = st?.xp || 0) {
     let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1][0]) i++;
     const next = RANKS[i + 1]; return { i, n: RANKS[i][1], from: RANKS[i][0], to: next ? next[0] : null, next: next ? next[1] : null };
@@ -28,10 +45,36 @@ const Academy = (() => {
   const lessons = () => AcademyData.flatMap(m => m.lessons.map(l => ({ ...l, mod: m })));
   const modDone = m => m.lessons.filter(l => st.done[l.id]).length;
   const labDone = id => { const l = AcademyLabs.get(id); return l && (st.labs[id]?.goals || []).length >= l.goals.length && l.goals.length > 0; };
-  function unlocked(i) { if (st.free || i === 0) return true; const prev = AcademyData[i - 1]; return modDone(prev) >= Math.ceil(prev.lessons.length * 0.75); }
+  const enough = m => modDone(m) >= Math.ceil(m.lessons.length * 0.75);
+  function unlocked(i) {
+    if (st.free || i === 0) return true;
+    const m = AcademyData[i], prev = AcademyData[i - 1];
+    if (prev.tier !== m.tier) return m.tier <= (st.start ?? 0) || AcademyData.filter(x => x.tier === prev.tier).every(enough);
+    return enough(prev);
+  }
   function total() { const ls = lessons(); return { done: ls.filter(l => st.done[l.id]).length, all: ls.length }; }
 
   // ------------------------------------------------------------ texto con formato mínimo
+  /** Subraya la primera aparición de cada palabra del glosario; al tocarla, muestra qué significa. */
+  function linkGlossary(div) {
+    const texts = () => { const out = [], w = document.createTreeWalker(div, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest("pre,code,.gl") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }); while (w.nextNode()) out.push(w.currentNode); return out; };
+    let nodes = texts(), count = 0;
+    for (const g of GLOSS) {
+      if (count >= 14) break;
+      for (const node of nodes) {
+        const m = g.re.exec(node.nodeValue); if (!m) continue;
+        const after = node.splitText(m.index); after.nodeValue = after.nodeValue.slice(m[0].length);
+        after.parentNode.insertBefore(h("span", { class: "gl", "data-k": g.k, role: "button", tabindex: "0" }, m[0]), after);
+        count++; nodes = texts(); break;
+      }
+    }
+    div.addEventListener("click", e => {
+      const t = e.target.closest(".gl"); if (!t) return;
+      const g = GLOSS.find(x => x.k === t.dataset.k); if (g) Apex.sheet(g.k, h("div", { class: "ac-body" }, h("p", null, g.text), h("div", { class: "s" }, "glosario de la academia")));
+    });
+    return div;
+  }
+
   function md(src) {
     const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
@@ -73,6 +116,7 @@ const Academy = (() => {
     if (v === "quiz") return quizView(view);
     if (v === "term") return termView(view.lab);
     if (v === "review") return reviewView();
+    if (v === "spot") return spotView(view);
     homeView();
   }
 
@@ -94,17 +138,25 @@ const Academy = (() => {
       h("button", { class: "chip" + (active === id ? " on" : ""), onclick: () => go(id === "term" ? { v: "term", lab: view.lab || "libre" } : { v: id }) }, t)));
   }
 
-  function nextLesson() { return lessons().find((l, i) => !st.done[l.id] && unlocked(AcademyData.indexOf(l.mod))); }
+  function nextLesson() {
+    const ok = l => !st.done[l.id] && unlocked(AcademyData.indexOf(l.mod));
+    return lessons().find(l => l.mod.tier >= (st.start ?? 0) && ok(l)) || lessons().find(ok);
+  }
 
   function homeView() {
     const nx = nextLesson();
-    root.replaceChildren(head("academia", "学院", h("span", { class: "tag c-ok" }, "de cero a avanzado")),
-      h("div", { class: "s", style: "margin:-8px 0 12px" }, "lecciones cortas, quiz, y una terminal linux propia con laboratorios tipo ctf · todo funciona sin internet"),
-      statsCard(), tabs("home"),
+    const ask = st.start == null ? h("div", { class: "card ac-ask" },
+      h("div", { class: "t" }, "¿cuánto sabés de informática?"),
+      h("div", { class: "s", style: "margin:4px 0 12px" }, "así arrancás donde te sirve. lo podés cambiar cuando quieras con la ruta libre."),
+      h("div", { class: "ac-ask-opts" }, [[0, "casi nada", "uso el celular y poco más · empiezo por lo básico"], [1, "me defiendo", "uso la compu con soltura · abro también el intermedio"], [2, "bastante", "trabajo o estudio algo de esto · abro todo"]].map(([v, t, d]) =>
+        h("button", { class: "ac-opt", onclick: () => { st.start = v; save(); paint(); } }, h("span", { class: "k" }, String(v + 1)), h("span", null, h("b", null, t), h("span", { class: "s", style: "display:block" }, d)))))) : null;
+    root.replaceChildren(head("academia", "学院", h("span", { class: "tag c-ok" }, "para cualquiera")),
+      h("div", { class: "s", style: "margin:-8px 0 12px" }, "no hace falta saber de informática: empezá por el básico y avanzá a tu ritmo hasta el avanzado · lecciones cortas, quiz, simulador de estafas y terminal con laboratorios · todo funciona sin internet"),
+      ask, statsCard(), tabs("home"),
       nx ? h("div", { class: "card row ac-next click", onclick: () => go({ v: "lesson", id: nx.id }) },
         h("div", { class: "ico" }, icon("play", 18)), h("div", { class: "grow" }, h("div", { class: "s" }, `seguí por acá · nivel ${nx.mod.n}`), h("div", { class: "t" }, nx.t)), btn("empezar", "t", () => go({ v: "lesson", id: nx.id })))
         : h("div", { class: "card" }, h("div", { class: "t" }, "terminaste todas las lecciones 🎉"), h("div", { class: "s" }, "repasá con el modo repaso o completá los laboratorios que falten")),
-      ...AcademyData.map((m, i) => modCard(m, i)),
+      ...AcademyData.flatMap((m, i) => [i === 0 || AcademyData[i - 1].tier !== m.tier ? h("div", { class: "ac-tier" }, h("b", null, TIERS[m.tier].n), h("span", null, TIERS[m.tier].d)) : null, modCard(m, i)]),
       h("div", { class: "row", style: "justify-content:center;margin-top:16px;gap:10px" },
         h("label", { class: "s click", style: "display:flex;gap:6px;align-items:center" }, h("input", { type: "checkbox", checked: st.free || null, onchange: e => { st.free = e.target.checked; save(); paint(); } }), "ruta libre (abrir todos los niveles)"),
         btn("reiniciar progreso", "", () => Apex.sheet("¿reiniciar la academia?", h("div", null, h("div", { class: "s" }, "se borran xp, lecciones y laboratorios completados."),
@@ -117,7 +169,7 @@ const Academy = (() => {
     return h("div", { class: "card ac-mod" + (open ? "" : " locked") },
       h("div", { class: "row" },
         h("div", { class: "ac-lv" }, h("b", null, m.n), h("span", null, m.kana)),
-        h("div", { class: "grow" }, h("div", { class: "t" }, `nivel ${m.n} · ${m.t}`), h("div", { class: "s" }, open ? m.d : `se abre al completar 3/4 del nivel ${AcademyData[i - 1].n}`)),
+        h("div", { class: "grow" }, h("div", { class: "t" }, `nivel ${m.n} · ${m.t}`), h("div", { class: "s" }, open ? m.d : AcademyData[i - 1].tier !== m.tier ? `se abre al completar el tramo ${TIERS[AcademyData[i - 1].tier].n} (3/4 de cada nivel)` : `se abre al completar 3/4 del nivel ${AcademyData[i - 1].n}`)),
         h("div", { class: "s mono" }, `${d}/${n}`), open ? null : h("span", { class: "c-mut" }, icon("lock", 16))),
       h("div", { class: "bar", style: "margin:10px 0 6px" }, h("i", { style: `width:${Math.max(2, d * 100 / n)}%` })),
       open ? h("div", { class: "ac-ls" }, m.lessons.map(l => {
@@ -136,10 +188,11 @@ const Academy = (() => {
       h("div", { class: "ac-wrap" },
         h("div", { class: "head" }, h("button", { class: "act", onclick: () => go({ v: "home" }) }, "‹ academia"), h("h1", null, l.t)),
         h("div", { class: "s mono", style: "margin-bottom:10px" }, `nivel ${l.mod.n} · ${l.mod.t} · ${l.min} min de lectura${done ? ` · quiz ${done.score}/${l.quiz.length}` : ""}`),
-        md(l.body),
+        linkGlossary(md(l.body)),
         h("div", { class: "ac-keys" }, h("div", { class: "s" }, "para llevarte"), ...l.key.map(k => h("span", { class: "chip" }, k))),
         h("div", { class: "btns c", style: "margin-top:20px" },
           btn(done ? "repetir el quiz" : "hacer el quiz", "t", () => go({ v: "quiz", id: l.id, i: 0, ok: 0, picked: null, order: shuffle(l.quiz.map((_, j) => j)) })),
+          l.spot ? btn(st.spots[l.id] != null ? `simulador ✓ ${st.spots[l.id]}/${l.spot.length}` : "simulador: ¿es estafa?", st.spots[l.id] != null ? "" : "t", () => go({ v: "spot", id: l.id, i: 0, ok: 0, picked: null })) : null,
           l.lab ? btn(labDone(l.lab) ? "laboratorio ✓" : "abrir laboratorio", labDone(l.lab) ? "" : "t", () => go({ v: "term", lab: l.lab })) : null),
         h("div", { class: "row", style: "justify-content:space-between;margin-top:22px" },
           prev ? btn("‹ " + prev.t, "", () => go({ v: "lesson", id: prev.id })) : h("span"),
@@ -193,6 +246,40 @@ const Academy = (() => {
           btn("otra vez", pass ? "" : "t", () => go({ ...q, i: 0, ok: 0, picked: null, optOrder: null, order: shuffle(q.order) })),
           l?.lab && pass ? btn("ir al laboratorio", "t", () => go({ v: "term", lab: l.lab })) : null,
           pass && !q.items ? (() => { const nx = nextLesson(); return nx ? btn("siguiente lección ›", l?.lab ? "" : "t", () => go({ v: "lesson", id: nx.id })) : null; })() : null)));
+  }
+
+  // ------------------------------------------------------------ simulador ¿es estafa?
+  const CANAL = { whatsapp: "whatsapp", sms: "sms", mail: "correo", llamada: "llamada" };
+  function spotView(q) {
+    const l = lessons().find(x => x.id === q.id); if (!l?.spot) return go({ v: "home" });
+    const items = l.spot;
+    if (q.i >= items.length) return spotEnd(q, l);
+    const it = items[q.i], answered = q.picked != null, right = answered && q.picked === it.estafa;
+    const pick = v => { q.picked = v; if (v === it.estafa) q.ok++; spotView(q); };
+    root.replaceChildren(h("div", { class: "ac-wrap" },
+      h("div", { class: "head" }, h("button", { class: "act", onclick: () => go({ v: "lesson", id: l.id }) }, "‹ volver"), h("h1", null, "¿es estafa?")),
+      h("div", { class: "row", style: "justify-content:space-between" }, h("span", { class: "s mono" }, `mensaje ${q.i + 1} de ${items.length}`), h("span", { class: "s mono" }, `${q.ok} bien`)),
+      h("div", { class: "bar", style: "margin:8px 0 16px" }, h("i", { style: `width:${q.i * 100 / items.length}%` })),
+      h("div", { class: "spot spot-" + it.canal },
+        h("div", { class: "spot-top" }, h("span", { class: "tag" }, CANAL[it.canal] || it.canal), h("span", { class: "spot-from" }, it.de)),
+        h("div", { class: "spot-msg" }, it.texto)),
+      h("div", { class: "s", style: "margin:6px 0 14px;text-align:center" }, "mensaje inventado para practicar · las marcas son ficticias"),
+      !answered ? h("div", { class: "spot-btns" },
+        h("button", { class: "ac-opt spot-bad", onclick: () => pick(true) }, h("span", { class: "k" }, "🚩"), h("span", null, "es estafa")),
+        h("button", { class: "ac-opt spot-ok", onclick: () => pick(false) }, h("span", { class: "k" }, "✓"), h("span", null, "parece legítimo")))
+        : h("div", null,
+          h("div", { class: "ac-exp " + (right ? "ok" : "bad") }, h("b", null, right ? "✓ bien visto. " : "✕ esta vez no. "), it.estafa ? "Era una estafa. " : "Era un mensaje normal. ", it.e),
+          it.senales.length ? h("div", { class: "ac-keys", style: "border:0;padding-top:10px" }, h("div", { class: "s" }, it.estafa ? "señales de alerta" : "a tener en cuenta"), ...it.senales.map(x => h("span", { class: "chip" }, x))) : null,
+          h("div", { class: "btns c", style: "margin-top:14px" }, btn(q.i + 1 < items.length ? "siguiente" : "ver resultado", "t", () => { q.i++; q.picked = null; spotView(q); })))));
+  }
+  function spotEnd(q, l) {
+    const n = l.spot.length, prev = st.spots[l.id] ?? 0, best = Math.max(prev, q.ok);
+    const gained = 10 * (best - prev); st.spots[l.id] = best; addXp(gained); save();
+    root.replaceChildren(h("div", { class: "ac-wrap center" },
+      h("div", { class: "ac-score " + (q.ok >= n * 0.75 ? "ok" : "bad") }, `${q.ok}/${n}`),
+      h("div", { class: "t", style: "margin-top:8px" }, q.ok === n ? "¡no te engaña nadie!" : q.ok >= n * 0.75 ? "muy bien" : "casi: repasá las señales y probá de nuevo"),
+      h("div", { class: "s", style: "margin-top:4px" }, gained ? `+${gained} xp` : "ya tenías este puntaje"),
+      h("div", { class: "btns c", style: "margin-top:18px" }, btn("otra vez", "", () => go({ v: "spot", id: l.id, i: 0, ok: 0, picked: null })), btn("volver a la lección", "t", () => go({ v: "lesson", id: l.id })))));
   }
 
   function reviewView() {

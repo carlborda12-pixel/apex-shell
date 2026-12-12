@@ -1,7 +1,7 @@
 // Contenido de la academia · niveles 4 a 7.
 "use strict";
 AcademyData.push({
-  id: "m4", n: "04", t: "seguridad web", kana: "網站", ic: "lock",
+  id: "m4", tier: 1, ord: 4, n: "04", t: "seguridad web", kana: "網站", ic: "lock",
   d: "owasp top 10, inyección, xss, control de acceso y sesiones",
   lessons: [
     {
@@ -154,7 +154,7 @@ Buenas prácticas de sesión: regenerar el id al iniciar sesión, vencimiento po
 });
 
 AcademyData.push({
-  id: "m5", n: "05", t: "defensa · blue team", kana: "防御", ic: "shield",
+  id: "m5", tier: 1, ord: 5, n: "05", t: "defensa · blue team", kana: "防御", ic: "shield",
   d: "logs, detección, hardening y respuesta a incidentes",
   lessons: [
     {
@@ -282,7 +282,7 @@ Reglas de oro:
 });
 
 AcademyData.push({
-  id: "m6", n: "06", t: "hacking ético", kana: "攻撃", ic: "bug",
+  id: "m6", tier: 2, ord: 1, n: "06", t: "hacking ético", kana: "攻撃", ic: "bug",
   d: "metodología, reconocimiento, escalada de privilegios e informe: pensar como atacante para defender",
   lessons: [
     {
@@ -408,7 +408,7 @@ Pero el CVSS mide la falla en abstracto: un IDOR "medio" que expone historias cl
 });
 
 AcademyData.push({
-  id: "m7", n: "07", t: "avanzado", kana: "上級", ic: "flask",
+  id: "m7", tier: 2, ord: 2, n: "07", t: "avanzado", kana: "上級", ic: "flask",
   d: "forense, malware, active directory, nube y modelado de amenazas",
   lessons: [
     {
