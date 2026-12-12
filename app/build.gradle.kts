@@ -23,8 +23,8 @@ android {
         applicationId = "com.apextech.shell"
         minSdk = 29
         targetSdk = 35
-        versionCode = 38
-        versionName = "3.8"
+        versionCode = 39
+        versionName = "3.9"
     }
 
     signingConfigs {
@@ -61,6 +61,19 @@ android {
         abortOnError = false
     }
 }
+
+// Academia: los mismos archivos de Apex Deck (desktop/src) se copian a los assets al compilar,
+// así la academia del celular es la misma que la de la PC y no hay que mantener dos copias.
+val academyDir = layout.buildDirectory.dir("generated/academy-assets")
+val copyAcademy = tasks.register<Sync>("copyAcademy") {
+    from(rootProject.file("desktop/src")) {
+        include("mobile/**", "css/app.css", "fonts/**", "js/core.js", "js/lab.js", "js/term.js", "js/academy*.js")
+    }
+    into(academyDir.map { it.dir("academy") })
+}
+android.sourceSets.getByName("main").assets.srcDir(academyDir.get().asFile)
+tasks.named("preBuild") { dependsOn(copyAcademy) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach { dependsOn(copyAcademy) }
 
 // Una sola dependencia: el lector de QR de Google Play Services (usa la cámara del
 // sistema, no necesita permiso de cámara y el modelo lo descarga Play Services).

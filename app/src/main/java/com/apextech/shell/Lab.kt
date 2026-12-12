@@ -97,6 +97,19 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
     fun hub(): View {
         val c = s.page("LAB", "研究室", "laboratorio")
         c.addView(a.text("herramientas para estudiar y auditar · todo defensivo", 10f, T.p.muted, mono = true, center = true), lp().m(b = a.dp(10)))
+        // academia: la misma ruta de la pc (lecciones, quiz, terminal y laboratorios)
+        val ac = a.hbox(Gravity.CENTER_VERTICAL).apply { background = Bg.card(a, 20); setPadding(a.dp(14), a.dp(14), a.dp(12), a.dp(14)) }
+        ac.addView(FrameLayout(a).apply {
+            background = Bg.circle(a, T.p.primary, T.p.primary)
+            addView(a.icon(R.drawable.ic_book, T.p.bg, 20), flp(a.dp(20), a.dp(20), Gravity.CENTER))
+        }, lp(a.dp(44), a.dp(44)).m(r = a.dp(12)))
+        val acText = a.vbox()
+        acText.addView(a.text("academia", 15f))
+        acText.addView(a.text("de cero a avanzado · 34 lecciones · quiz · terminal con 15 labs", 9.5f, T.p.muted, mono = true))
+        ac.addView(acText, lp(0, WRAP, 1f))
+        ac.addView(a.icon(R.drawable.ic_chevron, T.p.primary, 16), lp(a.dp(16), a.dp(16)))
+        ac.setOnClickListener { a.fx.tap(it); AcademyActivity.open(a) }
+        c.addView(ac, lp().m(b = a.dp(10)))
         tools.chunked(2).forEach { pair ->
             val r = a.hbox()
             pair.forEachIndexed { i, t ->

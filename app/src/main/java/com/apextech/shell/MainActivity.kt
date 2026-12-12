@@ -622,6 +622,7 @@ class MainActivity : Activity() {
         when (name) {
             "escudo" -> go("escudo")
             "lab" -> { go("escudo"); shield.show("lab") }
+            "academia", "aprender", "curso", "estudiar" -> AcademyActivity.open(this, if (arg.startsWith("term")) "term" else if (arg.startsWith("rep")) "review" else null)
             "tls", "cert" -> { go("escudo"); shield.show("lab:tls") }
             "dns" -> { go("escudo"); shield.show("lab:dns") }
             "hash" -> { go("escudo"); shield.show("lab:hash") }

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>academia</title>
+  <link rel="stylesheet" href="../css/app.css">
+  <link rel="stylesheet" href="academia.css">
+  <script>
+    // Apex Shell (android) abre esta página dentro de la app. Es la misma academia de Apex Deck:
+    // los colores llegan por la dirección y el progreso se guarda en la app (puente ApexAndroid).
+    window.APEX_MOBILE = true;
+    (function () {
+      var q = new URLSearchParams(location.search), r = document.documentElement.style;
+      ["bg", "surface", "primary", "secondary", "accent", "danger", "text", "muted"].forEach(function (k) { var v = q.get(k); if (v) r.setProperty("--" + k, "#" + v); });
+      var p = q.get("primary");
+      if (p) { r.setProperty("--line", "#" + p + "29"); r.setProperty("--line2", "#" + p + "4d"); }
+      var A = window.ApexAndroid;
+      window.__TAURI__ = { core: { invoke: function (cmd, args) {
+        if (A && cmd === "store_get") return Promise.resolve(A.get(args.key));
+        if (A && cmd === "store_set") { A.set(args.key, args.value); return Promise.resolve(null); }
+        return Promise.reject(new Error("no disponible en el celular"));
+      } } };
+    })();
+  </script>
+</head>
+<body>
+  <main id="main"><div id="page" class="page"></div></main>
+  <div id="flash"></div>
+  <div id="sheet"></div>
+  <script src="../js/core.js"></script>
+  <script src="../js/lab.js"></script>
+  <script src="../js/term.js"></script>
+  <script src="../js/academy-data.js"></script>
+  <script src="../js/academy-data2.js"></script>
+  <script src="../js/academy-labs.js"></script>
+  <script src="../js/academy.js"></script>
+  <script>
+    const arg = new URLSearchParams(location.search).get("open");
+    if (arg) Academy.open(arg);
+    Academy.render(document.getElementById("page"));
+    window.apexBack = () => { try { return Academy.back(); } catch { return false; } };
+  </script>
+</body>
+</html>

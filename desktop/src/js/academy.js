@@ -278,6 +278,17 @@ const Academy = (() => {
     const inp = h("input", { class: "tin", spellcheck: "false", autocomplete: "off", autocapitalize: "off" });
     const inLine = h("div", { class: "tline" }, pre, inp);
     box.replaceChildren(out, pl1, inLine);
+    // en el celular: barra de teclas que el teclado táctil no tiene a mano
+    if (window.APEX_MOBILE) {
+      const put = t => { const a = inp.selectionStart ?? inp.value.length, b = inp.selectionEnd ?? a; inp.value = inp.value.slice(0, a) + t + inp.value.slice(b); inp.setSelectionRange(a + t.length, a + t.length); inp.focus(); };
+      const key = (lbl, fn, cls = "") => h("button", { class: "tk " + cls, onmousedown: e => e.preventDefault(), ontouchstart: e => { e.preventDefault(); fn(); }, onclick: fn }, lbl);
+      const histMove = d => inp.dispatchEvent(new KeyboardEvent("keydown", { key: d < 0 ? "ArrowUp" : "ArrowDown", bubbles: true }));
+      box.after(h("div", { class: "tkeys" },
+        key("tab", () => { if (!T.S.ask) complete(); inp.focus(); }, "w"), key("↑", () => histMove(-1)), key("↓", () => histMove(1)),
+        ...["|", "/", "-", "~", ".", "*", "'", ">", "$"].map(c => key(c, () => put(c))),
+        ...["ls -la", "cd ", "cat ", "grep ", "sudo ", "flag "].map(c => key(c.trim(), () => put(c), "w")),
+        key("⏎", () => submit(), "go")));
+    }
     let hi = -1, draft = "", busy = false, n = 0;
     const T = { S: null, line };
     function line(text, cls = "") {
@@ -334,7 +345,7 @@ const Academy = (() => {
     line(lab.free ? "escribí help para ver las órdenes" : `laboratorio: ${lab.t} · escribí objetivos, pista o help`, "dim");
     (async () => {
       if (lab.prepare) await lab.prepare({ hosts: T.S.hosts });
-      promptParts(); setTimeout(() => inp.focus(), 30);
+      promptParts(); if (!window.APEX_MOBILE) setTimeout(() => inp.focus(), 30);
     })();
     return { dispose() { }, T };
   }
@@ -346,5 +357,12 @@ const Academy = (() => {
     else if (e.key === "Enter") root.querySelector(".ac-exp + .btns .act")?.click();
   });
 
-  return { render, open, reset: () => { view = { v: "home" }; }, progress: async () => { await load(); return { ...total(), xp: st.xp, rank: rank().n }; } };
+  /** Botón atrás del celular: true si navegó dentro de la academia. */
+  function back() {
+    if (!root || view.v === "home") return false;
+    if (view.v === "quiz" && view.id) go({ v: "lesson", id: view.id }); else go({ v: "home" });
+    return true;
+  }
+
+  return { render, open, back, reset: () => { view = { v: "home" }; }, progress: async () => { await load(); return { ...total(), xp: st.xp, rank: rank().n }; } };
 })();

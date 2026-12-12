@@ -1,0 +1,38 @@
+/* academia en el celular: misma academia de apex deck, acomodada a pantalla angosta y táctil */
+html, body { height: 100%; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+body { font-size: 15px; }
+#main { position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.page { padding: 14px 14px 28px; max-width: none; }
+.head { margin-bottom: 12px; gap: 10px; }
+.head h1 { font-size: 19px; }
+.act { padding: 10px 16px; font-size: 12.5px; }
+.chip { padding: 8px 14px; }
+.card { border-radius: 18px; }
+.ac-stats { flex-wrap: wrap; gap: 12px 14px; padding: 14px; }
+.ac-stats > .grow { flex: 1 1 100%; order: 5; }
+.ac-rank { min-width: 0; flex: 1 1 100%; }
+.ac-num { min-width: 0; flex: 1; }
+.ac-ls { grid-template-columns: 1fr; }
+.ac-l { padding: 12px; font-size: 14px; }
+.ac-lv { width: 42px; height: 42px; }
+.ac-body { font-size: 15.5px; line-height: 1.68; }
+.ac-body pre { font-size: 12px; padding: 10px 12px; }
+.ac-q { font-size: 17px; }
+.ac-opt { padding: 14px; font-size: 15px; }
+.ac-score { font-size: 56px; }
+.ac-wrap .row[style*="space-between"] .act { white-space: normal; text-align: left; max-width: 48%; }
+#sheet .box { width: 92vw; padding: 16px; }
+#flash { bottom: calc(18px + env(safe-area-inset-bottom)); max-width: 88vw; white-space: normal; text-align: center; }
+/* laboratorio: primero la terminal, abajo los objetivos */
+.ac-lab { display: flex; flex-direction: column; gap: 10px; }
+.ac-lab .term { order: 1; height: 56dvh; min-height: 260px; font-size: 12px; padding: 10px 11px; border-radius: 14px; }
+.ac-lab .tkeys { order: 2; }
+.ac-lab .ac-side { order: 3; position: static; }
+.term .pl1 { white-space: pre-wrap; word-break: break-all; }
+.term .tin { font-size: 16px; } /* 16px evita que el celular haga zoom al escribir */
+.tkeys { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.tkeys::-webkit-scrollbar { display: none; }
+.tk { flex: none; min-width: 40px; height: 38px; border-radius: 10px; border: 1px solid var(--line2); background: var(--surface); color: var(--primary); font-family: var(--mono); font-size: 14px; padding: 0 10px; }
+.tk.w { color: var(--text); font-size: 12.5px; }
+.tk.go { background: var(--primary); color: var(--bg); border-color: var(--primary); font-weight: 700; }
+.tk:active { filter: brightness(1.4); }
