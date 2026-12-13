@@ -39,6 +39,8 @@ class GlobeView(ctx: Context) : View(ctx) {
     var fwOn = false
     var status = ""
     var onTap: ((String?) -> Unit)? = null
+    /** Milisegundos entre cuadros: 66 (15 por segundo) alcanza porque gira despacio. */
+    var frameMs = 66L
     var onLong: (() -> Unit)? = null
 
     private val home = -27.37f to -55.9f
@@ -215,7 +217,7 @@ class GlobeView(ctx: Context) : View(ctx) {
         c.drawText(if (fwOn) "● fw on" else "○ fw off", width.toFloat(), context.dp(10).toFloat(), hud)
         if (status.isNotEmpty()) { hud.textAlign = Paint.Align.CENTER; hud.color = if (dests.any { it.trackers * 2 > it.hits }) T.p.danger else T.p.muted; c.drawText(status, cx, height - context.dp(2).toFloat(), hud) }
 
-        if (animate && isShown) postInvalidateDelayed(45)
+        if (animate && isShown) postInvalidateDelayed(frameMs)
     }
 
     private fun graticule(c: Canvas, lat: Double?, lon: Double?) {
@@ -230,7 +232,15 @@ class GlobeView(ctx: Context) : View(ctx) {
         c.drawPath(path, line)
     }
 
+    private var sunMin = -1L
+    private var sunPos = 0f to 0f
+    /** Posición del sol: se recalcula una vez por minuto. */
     private fun sun(): Pair<Float, Float> {
+        val m = System.currentTimeMillis() / 60000
+        if (m != sunMin) { sunMin = m; sunPos = sunNow() }
+        return sunPos
+    }
+    private fun sunNow(): Pair<Float, Float> {
         val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         val hours = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60f
         val decl = 23.44f * sin(2 * PI.toFloat() / 365f * (cal.get(Calendar.DAY_OF_YEAR) - 81))
