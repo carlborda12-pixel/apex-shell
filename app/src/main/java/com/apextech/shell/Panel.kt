@@ -26,7 +26,17 @@ import java.util.Locale
 // Accesos grandes que se iluminan, brillo, volumen y notificaciones en tarjetas.
 // Android no deja reemplazar la cortina del sistema: dentro de otras apps sigue la de Motorola.
 // ============================================================================
-class QuickPanel(private val a: MainActivity) {
+/** Lo que el panel necesita de quien lo muestra (el inicio de Apex o la ventana de accesibilidad). */
+interface PanelHost {
+    fun tap(v: View)
+    fun open(i: Intent): Boolean
+    fun flash(msg: String, error: Boolean = false)
+    fun go(page: String)
+    fun eco()
+    fun hidden() {}
+}
+
+class QuickPanel(private val a: android.content.Context, private val host: PanelHost) {
     val root = FrameLayout(a)
     private val dim = View(a)
     private val panel = a.vbox(Gravity.CENTER_HORIZONTAL)
@@ -79,11 +89,11 @@ class QuickPanel(private val a: MainActivity) {
         val foot = a.hbox(Gravity.CENTER)
         foot.addView(a.text("limpiar todo", 11f, T.p.muted, mono = true).apply {
             setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
-            setOnClickListener { a.fx.tap(it); NotifStore.cancelAll() }
+            setOnClickListener { host.tap(it); NotifStore.cancelAll() }
         })
         foot.addView(a.text("ajustes", 11f, T.p.primary, mono = true).apply {
             setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
-            setOnClickListener { a.fx.tap(it); hide(); a.go("control") }
+            setOnClickListener { host.tap(it); hide(); host.go("control") }
         })
         panel.addView(foot, lp().m(t = a.dp(4)))
         panel.addView(View(a).apply { background = Bg.pill(a, withAlpha(T.p.primary, 0x66)) }, lp(a.dp(44), a.dp(4)).m(t = a.dp(6)))
@@ -106,7 +116,7 @@ class QuickPanel(private val a: MainActivity) {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             try { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).toInt(), 0) } catch (e: Exception) { }
             volV.text = "${(v * 100).toInt()}%"
-            if (done) a.fx.tap(vol)
+            if (done) host.tap(vol)
         }
     }
 
@@ -151,7 +161,7 @@ class QuickPanel(private val a: MainActivity) {
         try { cam.unregisterTorchCallback(torchCb) } catch (e: Exception) { }
         MAIN.removeCallbacks(clock)
         dim.animate().alpha(0f).setDuration(200).start()
-        panel.animate().translationY(-panel.height.toFloat() - a.dp(20)).setDuration(200).withEndAction { if (!isShowing) root.visibility = View.GONE }.start()
+        panel.animate().translationY(-panel.height.toFloat() - a.dp(20)).setDuration(200).withEndAction { if (!isShowing) { root.visibility = View.GONE; host.hidden() } }.start()
     }
 
     private fun updateTop() {
@@ -169,12 +179,12 @@ class QuickPanel(private val a: MainActivity) {
         val rot = Settings.System.getInt(a.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
         val cell = SysStats.cellular(a)
         val list = listOf(
-            Tile(R.drawable.ic_wifi, "wifi", w.wifi, T.p.primary) { a.open(Intent(Settings.Panel.ACTION_WIFI)) },
-            Tile(R.drawable.ic_data, "datos", cell, T.p.secondary) { a.open(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) },
-            Tile(R.drawable.ic_bt, "bluetooth", bt, T.p.secondary) { a.open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
-            Tile(R.drawable.ic_shield, "escudo", FwStore.running, T.p.primary) { hide(); a.go("escudo") },
+            Tile(R.drawable.ic_wifi, "wifi", w.wifi, T.p.primary) { host.open(Intent(Settings.Panel.ACTION_WIFI)) },
+            Tile(R.drawable.ic_data, "datos", cell, T.p.secondary) { host.open(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) },
+            Tile(R.drawable.ic_bt, "bluetooth", bt, T.p.secondary) { host.open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+            Tile(R.drawable.ic_shield, "escudo", FwStore.running, T.p.primary) { hide(); host.go("escudo") },
             Tile(R.drawable.ic_torch, "linterna", torchOn, T.p.primary) { torch() },
-            Tile(R.drawable.ic_leaf, "modo eco", a.prefs.eco, T.p.primary) { a.prefs.eco = !a.prefs.eco; a.applyEffects(); buildTiles() },
+            Tile(R.drawable.ic_leaf, "modo eco", Prefs(a).eco, T.p.primary) { host.eco(); buildTiles() },
             Tile(R.drawable.ic_moon, "no molestar", NotifStore.dndOn(), T.p.accent) { dnd() },
             Tile(R.drawable.ic_rot, "rotar", rot, T.p.primary) { rotation(!rot) }
         )
@@ -198,23 +208,23 @@ class QuickPanel(private val a: MainActivity) {
         box.addView(a.icon(t.icon, if (t.on) Color.BLACK else T.p.muted, 22), flp(a.dp(22), a.dp(22), Gravity.CENTER))
         col.addView(box, lp(a.dp(56), a.dp(56)))
         col.addView(a.text(t.name, 10f, if (t.on) T.p.text else T.p.muted, mono = true, center = true, lines = 1), lp().m(t = a.dp(6)))
-        col.setOnClickListener { a.fx.tap(box); t.click() }
+        col.setOnClickListener { host.tap(box); t.click() }
         return col
     }
 
     private fun torch() {
-        val id = torchId ?: run { a.flash("sin linterna", true); return }
-        try { cam.setTorchMode(id, !torchOn); torchOn = !torchOn; buildTiles() } catch (e: Exception) { a.flash("linterna en uso", true) }
+        val id = torchId ?: run { host.flash("sin linterna", true); return }
+        try { cam.setTorchMode(id, !torchOn); torchOn = !torchOn; buildTiles() } catch (e: Exception) { host.flash("linterna en uso", true) }
     }
 
     private fun dnd() {
-        if (NotifStore.service == null) { a.flash("necesita acceso a notificaciones", true); a.open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return }
+        if (NotifStore.service == null) { host.flash("necesita acceso a notificaciones", true); host.open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return }
         NotifStore.setDnd(!NotifStore.dndOn()); MAIN.postDelayed({ if (isShowing) buildTiles() }, 250)
     }
 
     private fun askWrite() {
-        a.flash("dale permiso a apex para cambiar ajustes")
-        a.open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${a.packageName}")))
+        host.flash("dale permiso a apex para cambiar ajustes")
+        host.open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${a.packageName}")))
     }
 
     private fun rotation(on: Boolean) {
@@ -235,7 +245,7 @@ class QuickPanel(private val a: MainActivity) {
         if (!NotifStore.granted(a)) {
             nLabel.text = "NOTIFICACIONES"
             cards.addView(card("APEX", "Dale acceso a las notificaciones", "tocá para abrir el permiso", "", T.p.accent) {
-                a.open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                host.open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }, lp())
             return
         }
@@ -247,9 +257,9 @@ class QuickPanel(private val a: MainActivity) {
             val phish = n.phish != null
             val head = if (phish) "ESCUDO · PHISHING · ${n.app.uppercase()}" else n.app.uppercase()
             val v = card(head, n.title.ifBlank { n.app }, n.text, fmt.format(Date(n.time)), if (phish) T.p.danger else T.p.secondary) {
-                hide(); if (!NotifStore.open(a, n)) a.flash("no se pudo abrir", true)
+                hide(); if (!NotifStore.open(a, n)) host.flash("no se pudo abrir", true)
             }
-            if (n.clearable) v.setOnLongClickListener { a.fx.tap(it); NotifStore.cancel(n.key); true }
+            if (n.clearable) v.setOnLongClickListener { host.tap(it); NotifStore.cancel(n.key); true }
             cards.addView(v, lp().m(t = a.dp(8)))
         }
     }
@@ -264,7 +274,7 @@ class QuickPanel(private val a: MainActivity) {
         c.addView(h, lp())
         c.addView(a.text(title, 14f, T.p.text, lines = 1), lp().m(t = a.dp(3)))
         if (body.isNotBlank()) c.addView(a.text(body, 11f, T.p.muted, mono = true, lines = 2), lp().m(t = a.dp(2)))
-        c.setOnClickListener { a.fx.tap(it); click() }
+        c.setOnClickListener { host.tap(it); click() }
         return c
     }
 }

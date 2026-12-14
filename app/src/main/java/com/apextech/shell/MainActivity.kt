@@ -156,7 +156,13 @@ class MainActivity : Activity() {
         overlay = FrameLayout(this)
         root.addView(overlay, flp())
         sheet = Sheet(overlay, fx)
-        pin = PinOverlay(this); charge = ChargeOverlay(this); flashV = Flash(this); panel = QuickPanel(this)
+        pin = PinOverlay(this); charge = ChargeOverlay(this); flashV = Flash(this); panel = QuickPanel(this, object : PanelHost {
+            override fun tap(v: View) = fx.tap(v)
+            override fun open(i: Intent) = this@MainActivity.open(i)
+            override fun flash(msg: String, error: Boolean) { this@MainActivity.flash(msg, error) }
+            override fun go(page: String) = this@MainActivity.go(page)
+            override fun eco() { prefs.eco = !prefs.eco; applyEffects() }
+        })
         overlay.addView(panel.root, flp())
         overlay.addView(charge.root, flp())
         overlay.addView(flashV.view, flp(WRAP, WRAP, Gravity.CENTER))
@@ -341,6 +347,8 @@ class MainActivity : Activity() {
             "alarm" -> { go("escudo"); shield.show("alarm"); if (AlarmService.triggered) shield.guard.disarm() }
             "watch" -> { go("escudo"); shield.show("watch") }
             "monitor" -> { go("escudo"); shield.show("monitor") }
+            "page_escudo" -> go("escudo")
+            "page_control" -> go("control")
             "change_pin" -> pin.change()
             "vault" -> { go("escudo"); shield.openVault() }
             "log" -> { go("escudo"); shield.show("log") }
@@ -667,7 +675,7 @@ class MainActivity : Activity() {
             "escudo" -> go("escudo")
             "lab" -> { go("escudo"); shield.show("lab") }
             "bloqueo", "pantalla de bloqueo" -> applyWallpaper()
-            "huella" -> { if (LockScreen.withFingerprint(this)) flash("huella en la pantalla apex: activa") else { flash("accesibilidad › apex · pantalla de bloqueo con huella → activar"); LockScreen.openAccess(this) } }
+            "huella" -> { if (LockScreen.withFingerprint(this)) flash("huella en la pantalla apex: activa") else { flash("accesibilidad › apex · bloqueo y panel → activar"); LockScreen.openAccess(this) } }
             "lock", "pantalla apex" -> { if (LockScreen.enable(this)) flash("pantalla de bloqueo apex activada · apagá y prendé la pantalla") else flash("activá \"mostrar sobre otras apps\" para Apex y repetí la orden") }
             "protector", "salvapantallas" -> { open(Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)); flash("elegí \"Apex · globo\"") }
             "panel", "notificaciones", "cortina" -> panel.show()

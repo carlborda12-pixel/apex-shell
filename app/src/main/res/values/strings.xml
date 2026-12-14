@@ -6,6 +6,6 @@
     <string name="block">█</string>
     <string name="hint">↑ deslizá para apps · mantené para ajustes</string>
     <string name="notif_service">Avisos de Apex Shell</string>
-    <string name="access_name">Apex · pantalla de bloqueo con huella</string>
-    <string name="access_desc">Muestra la pantalla de bloqueo de Apex encima del bloqueo de Android de forma que la huella siga funcionando. Apex no lee ni guarda lo que aparece en otras apps: solo se entera de que se abrió una llamada o una alarma para apartarse.</string>
+    <string name="access_name">Apex · bloqueo y panel</string>
+    <string name="access_desc">Muestra la pantalla de bloqueo de Apex encima del bloqueo de Android sin que deje de funcionar la huella, y abre el panel de Apex cuando bajás desde arriba en cualquier app. Apex no lee ni guarda lo que aparece en otras apps: solo se entera de que se abrió una ventana (una llamada, una alarma) para apartarse.</string>
 </resources>

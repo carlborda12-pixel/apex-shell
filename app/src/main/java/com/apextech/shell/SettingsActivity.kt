@@ -137,7 +137,12 @@ class SettingsActivity : Activity() {
         toggle("actualizarlo al cambiar de tema", prefs.lockWallAuto) { prefs.lockWallAuto = it }
         toggle("renovarlo cada 30 min (día y noche, conexiones)", LockGlobe.enabled(this)) { if (it) LockGlobe.enable(this) else LockGlobe.disable(this) }
         toggle("pantalla de bloqueo apex (globo + terminal, encima del bloqueo)", LockScreen.enabled(this)) { if (it) { if (!LockScreen.enable(this)) flash.show("activá \"mostrar sobre otras apps\" y volvé a encenderlo") } else LockScreen.disable(this) }
-        toggle("huella en la pantalla apex (servicio de accesibilidad de apex)", LockScreen.withFingerprint(this)) { flash.show("activá o apagá \"apex · pantalla de bloqueo con huella\" en accesibilidad"); LockScreen.openAccess(this) }
+        toggle("huella en la pantalla apex (servicio de accesibilidad de apex)", LockScreen.withFingerprint(this)) { flash.show("activá o apagá \"apex · bloqueo y panel\" en accesibilidad"); LockScreen.openAccess(this) }
+        toggle("panel apex en todo el teléfono (bajar desde arriba, en cualquier app)", prefs.sp.getBoolean("panel_global", true) && LockScreen.withFingerprint(this)) {
+            prefs.sp.edit().putBoolean("panel_global", it).apply()
+            if (it && !LockScreen.withFingerprint(this)) { flash.show("activá \"apex · bloqueo y panel\" en accesibilidad: es el mismo permiso"); LockScreen.openAccess(this) }
+            ApexAccess.instance?.refreshStrip()
+        }
         toggle("deslizar hacia abajo en el inicio abre el panel apex (apagado: el de android)", prefs.sp.getBoolean("panel_pull", true)) { prefs.sp.edit().putBoolean("panel_pull", it).apply() }
 
         section("seguridad")

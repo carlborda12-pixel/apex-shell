@@ -284,7 +284,7 @@ class HomePage(a: MainActivity) : Page(a) {
             },
             Sheet.Row(if (LockScreen.withFingerprint(a)) "huella en la pantalla apex: activa ✓" else "activar la huella en la pantalla apex", T.p.accent, R.drawable.ic_fp) {
                 if (LockScreen.withFingerprint(a)) a.flash("ya está: apoyá el dedo con la pantalla apex visible")
-                else { a.flash("accesibilidad › apex · pantalla de bloqueo con huella → activar"); LockScreen.openAccess(a) }
+                else { a.flash("accesibilidad › apex · bloqueo y panel → activar"); LockScreen.openAccess(a) }
             },
             Sheet.Row("poner / actualizar el globo de bloqueo", T.p.secondary, R.drawable.ic_lock) { a.applyWallpaper() },
             Sheet.Row("guardar el globo en la galería", 0, R.drawable.ic_plus) {

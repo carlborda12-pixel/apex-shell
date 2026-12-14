@@ -321,9 +321,9 @@ class ApexAccess : android.accessibilityservice.AccessibilityService() {
     private val sys = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_USER_PRESENT -> hide()
+                Intent.ACTION_USER_PRESENT -> { hide(); strip(true) }
                 Intent.ACTION_SCREEN_ON -> ui?.start()      // con la pantalla apagada no anima nada (no gasta)
-                Intent.ACTION_SCREEN_OFF -> ui?.stop()
+                Intent.ACTION_SCREEN_OFF -> { ui?.stop(); strip(false); closePanel() }
             }
         }
     }
@@ -341,7 +341,80 @@ class ApexAccess : android.accessibilityservice.AccessibilityService() {
             am.addOnModeChangedListener(mainExecutor, l); modeCb = l
         }
         LockScreen.register(applicationContext)
+        if (!km.isKeyguardLocked) strip(true)
     }
+
+    // ------------------------------------------------------------------ panel apex en todo el teléfono
+    // Una franja invisible del alto de la barra de estado: al deslizar hacia abajo desde arriba abre el panel
+    // de Apex en lugar de la cortina del sistema. Con el teléfono bloqueado se saca y queda la del sistema.
+    private var stripV: View? = null
+    private var panel: QuickPanel? = null
+    private var panelWin: FrameLayout? = null
+
+    fun refreshStrip() = strip(!km.isKeyguardLocked)
+
+    private fun sbHeight(): Int { val id = resources.getIdentifier("status_bar_height", "dimen", "android"); return if (id > 0) resources.getDimensionPixelSize(id) else dp(28) }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun strip(want: Boolean) {
+        val on = want && Prefs(this).sp.getBoolean("panel_global", true) && !Prefs(this).guest
+        if (on == (stripV != null)) return
+        if (!on) { stripV?.let { runCatching { wm.removeView(it) } }; stripV = null; return }
+        val v = View(this)
+        var y0 = 0f; var fired = false
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { y0 = e.rawY; fired = false }
+                MotionEvent.ACTION_MOVE -> if (!fired && e.rawY - y0 > dp(24)) { fired = true; openPanel() }
+                MotionEvent.ACTION_UP -> if (!fired) { /* un toque en la barra no hace nada, como en Android */ }
+            }
+            true
+        }
+        val lp = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT, sbHeight(),
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.TOP or Gravity.START
+        if (android.os.Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        try { wm.addView(v, lp); stripV = v } catch (e: Exception) { }
+    }
+
+    fun openPanel() {
+        if (panelWin != null) return
+        val host = object : PanelHost {
+            override fun tap(v: View) { v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY) }
+            override fun open(i: Intent): Boolean = try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); closePanel(); true
+            } catch (e: Exception) { flash("no disponible en este teléfono", true); false }
+            override fun flash(msg: String, error: Boolean) { android.widget.Toast.makeText(this@ApexAccess, msg, android.widget.Toast.LENGTH_SHORT).show() }
+            override fun go(page: String) {
+                runCatching { startActivity(Intent(this@ApexAccess, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra("apex_action", "page_$page")) }
+            }
+            override fun eco() { val p = Prefs(this@ApexAccess); p.eco = !p.eco }
+            override fun hidden() { panelWin?.let { runCatching { wm.removeView(it) } }; panelWin = null; panel = null }
+        }
+        T.p = Prefs(this).palette
+        val qp = QuickPanel(this, host)
+        val win = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+                if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) { if (event.action == android.view.KeyEvent.ACTION_UP) qp.hide(); return true }
+                return super.dispatchKeyEvent(event)
+            }
+        }
+        win.addView(qp.root, FrameLayout.LayoutParams(-1, -1))
+        qp.applyInsets(sbHeight())
+        val lp = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.TOP or Gravity.START
+        if (android.os.Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        try { wm.addView(win, lp); panelWin = win; panel = qp; win.isFocusable = true; win.isFocusableInTouchMode = true; win.requestFocus(); qp.show() } catch (e: Exception) { }
+    }
+
+    fun closePanel() { panel?.hide() }
 
     override fun onAccessibilityEvent(e: android.view.accessibility.AccessibilityEvent?) {
         // si sobre el bloqueo aparece otra cosa (llamada, alarma, cámara) la pantalla Apex se aparta
@@ -355,6 +428,7 @@ class ApexAccess : android.accessibilityservice.AccessibilityService() {
     private val retry = Runnable { showLock() }
     fun showLock(): Boolean {
         if (ui != null) return true
+        panelWin?.let { runCatching { wm.removeView(it) } }; panelWin = null; panel = null
         // si el bloqueo tarda unos segundos en activarse, espera (hasta ~15 s) con la pantalla apagada
         if (!km.isKeyguardLocked) {
             val pm = getSystemService(android.os.PowerManager::class.java)
@@ -398,10 +472,10 @@ class ApexAccess : android.accessibilityservice.AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        hide(); instance = null
+        hide(); strip(false); panelWin?.let { runCatching { wm.removeView(it) } }; panelWin = null; instance = null
         runCatching { unregisterReceiver(sys) }
         if (android.os.Build.VERSION.SDK_INT >= 31) (modeCb as? AudioManager.OnModeChangedListener)?.let { runCatching { am.removeOnModeChangedListener(it) } }
         return super.onUnbind(intent)
     }
-    override fun onDestroy() { hide(); instance = null; super.onDestroy() }
+    override fun onDestroy() { hide(); strip(false); panelWin?.let { runCatching { wm.removeView(it) } }; panelWin = null; instance = null; super.onDestroy() }
 }
