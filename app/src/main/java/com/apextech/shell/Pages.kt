@@ -272,16 +272,17 @@ class HomePage(a: MainActivity) : Page(a) {
             Sheet.Row((if (a.prefs.sp.getBoolean("ticker", true)) "[x]" else "[ ]") + " ticker de novedades", 0, R.drawable.ic_list) {
                 a.prefs.sp.edit().putBoolean("ticker", !a.prefs.sp.getBoolean("ticker", true)).apply(); a.rebuildUi()
             },
-            Sheet.Row(if (LockGlobe.enabled(a)) "globo en la pantalla de bloqueo: sí → quitar" else "poner el globo en la pantalla de bloqueo", T.p.secondary, R.drawable.ic_refresh) {
-                if (LockGlobe.enabled(a)) { LockGlobe.disable(a); a.flash("listo: la pantalla de bloqueo vuelve al fondo de inicio") }
-                else { LockGlobe.enable(a); a.flash("globo en la pantalla de bloqueo · se renueva cada 30 min") }
-            },
             Sheet.Row("estilo de inicio: ${NAMES[style] ?: style} → ${NAMES[NEXT[style] ?: "globo"]}", T.p.secondary, R.drawable.ic_refresh) {
                 a.prefs.sp.edit().putString("home_style", NEXT[style] ?: "globo").apply(); a.rebuildUi()
             },
             Sheet.Row("ajustes", T.p.primary, R.drawable.ic_gear) { a.openSettings() },
             Sheet.Row("cambiar tema · ${T.p.next().label}", 0, R.drawable.ic_refresh) { a.changePalette(T.p.next()) },
-            Sheet.Row("actualizar el globo de bloqueo", 0, R.drawable.ic_lock) { a.applyWallpaper() },
+            Sheet.Row("poner / actualizar el globo de bloqueo", T.p.secondary, R.drawable.ic_lock) { a.applyWallpaper() },
+            *(if (LockGlobe.enabled(a)) arrayOf(Sheet.Row("quitar el globo de bloqueo…", 0, R.drawable.ic_x) {
+                a.sheet.menu("¿quitar el globo de la pantalla de bloqueo?", listOf(
+                    Sheet.Row("sí, volver al fondo del sistema", T.p.danger, R.drawable.ic_x) { LockGlobe.disable(a); a.flash("listo: la pantalla de bloqueo usa el fondo del sistema") },
+                    Sheet.Row("no, dejarlo", T.p.primary, R.drawable.ic_lock) { }))
+            }) else emptyArray()),
             Sheet.Row("modo foco", T.p.accent, R.drawable.ic_moon) { a.launcher.focusMenu() },
             Sheet.Row("perfil: ${Profiles.current(a.prefs)}", 0, R.drawable.ic_user) { a.launcher.profileMenu() },
             Sheet.Row("agregar widget", 0, R.drawable.ic_plus) { a.launcher.addWidget() },
@@ -612,7 +613,7 @@ class AppsPage(a: MainActivity) : Page(a) {
 object Commands {
     class Cmd(val name: String, val desc: String)
     val list = listOf(
-        Cmd("escudo", "panel de seguridad"), Cmd("academia", "aprender ciberseguridad · lecciones, quiz y labs"), Cmd("protector", "protector de pantalla con el globo"), Cmd("bloqueo", "globo en la pantalla de bloqueo (activar/quitar)"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
+        Cmd("escudo", "panel de seguridad"), Cmd("academia", "aprender ciberseguridad · lecciones, quiz y labs"), Cmd("protector", "protector de pantalla con el globo"), Cmd("bloqueo", "poner / actualizar el globo de bloqueo"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
         Cmd("cve", "vulnerabilidades explotadas"), Cmd("qr", "qr seguro"), Cmd("2fa", "autenticador"), Cmd("firewall", "conexiones y bloqueos"),
         Cmd("alarma", "alarma antirrobo"), Cmd("monitor", "estado de mis sistemas"), Cmd("vigilante", "cambios sospechosos"), Cmd("foco", "modo foco"),
         Cmd("perfil", "trabajo / personal"), Cmd("mapa", "mapa de conexiones"), Cmd("widget", "agregar widget"), Cmd("ping", "ping"), Cmd("whois", "whois"), Cmd("speed", "velocidad"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),

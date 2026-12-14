@@ -449,13 +449,16 @@ class Fx(ctx: Context, private val prefs: Prefs) {
 // Fondo de la pantalla de bloqueo: el globo del inicio (imagen fija, se renueva cada 30 min)
 // ============================================================================
 object ThemeWallpaper {
-    fun apply(ctx: Context, p: Palette, lockOnly: Boolean = true): Boolean = try {
+    /** Pone el globo como fondo de bloqueo. Devuelve null si salió bien, o el motivo si falló. */
+    fun apply(ctx: Context, p: Palette, lockOnly: Boolean = true): String? = try {
         T.p = p
-        LockGlobe.turnOn(ctx)
         val bmp = LockGlobe.render(ctx)
-        val flags = if (lockOnly) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM
-        WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, flags)
-        bmp.recycle()
-        true
-    } catch (t: Throwable) { false }
+        val err = LockGlobe.blankCheck(bmp)
+        if (err != null) { bmp.recycle(); err } else {
+            val flags = if (lockOnly) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM
+            val id = WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, flags)
+            bmp.recycle()
+            if (id == 0) "el sistema no aceptó el fondo" else { LockGlobe.turnOn(ctx); null }
+        }
+    } catch (t: Throwable) { t.javaClass.simpleName + (t.message?.let { ": $it" } ?: "") }
 }

@@ -241,8 +241,8 @@ class SettingsActivity : Activity() {
         val pal = T.p
         if (!silent) flash.show("> generando el globo de bloqueo…")
         BG.execute {
-            val ok = ThemeWallpaper.apply(applicationContext, pal, lockOnly = true)
-            MAIN.post { if (!isDestroyed && (!silent || !ok)) flash.show(if (ok) "> pantalla de bloqueo actualizada" else "no se pudo aplicar el fondo", !ok) }
+            val err = ThemeWallpaper.apply(applicationContext, pal, lockOnly = true)
+            MAIN.post { if (!isDestroyed && (!silent || err != null)) flash.show(if (err == null) "> globo en la pantalla de bloqueo" else "no se pudo poner el globo: $err", err != null) }
         }
     }
 

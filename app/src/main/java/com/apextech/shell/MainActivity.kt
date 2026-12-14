@@ -100,7 +100,7 @@ class MainActivity : Activity() {
         // 3.13: el fondo de bloqueo de Apex pasa a ser el globo (una vez, si usabas el fondo automático)
         if (!prefs.sp.getBoolean("lock_globe_v1", false)) {
             prefs.sp.edit().putBoolean("lock_globe_v1", true).apply()
-            if (prefs.lockWallAuto || LockGlobe.enabled(this)) { val ctx = applicationContext; val pal = prefs.palette; BG.execute { ThemeWallpaper.apply(ctx, pal, lockOnly = true) } }
+            if (prefs.lockWallAuto || LockGlobe.enabled(this)) applyWallpaper(silent = false)
         } else if (LockGlobe.enabled(this)) LockGlobe.schedule(this)
         fx = Fx(this, prefs)
         icons = IconLoader(this)
@@ -627,7 +627,7 @@ class MainActivity : Activity() {
         when (name) {
             "escudo" -> go("escudo")
             "lab" -> { go("escudo"); shield.show("lab") }
-            "bloqueo", "pantalla de bloqueo" -> { if (LockGlobe.enabled(this)) { LockGlobe.disable(this); flash("pantalla de bloqueo: fondo normal") } else { LockGlobe.enable(this); flash("globo en la pantalla de bloqueo · se renueva cada 30 min") } }
+            "bloqueo", "pantalla de bloqueo" -> applyWallpaper()
             "protector", "salvapantallas" -> { open(Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)); flash("elegí \"Apex · globo\"") }
             "academia", "aprender", "curso", "estudiar" -> AcademyActivity.open(this, if (arg.startsWith("term")) "term" else if (arg.startsWith("rep")) "review" else null)
             "tls", "cert" -> { go("escudo"); shield.show("lab:tls") }
@@ -700,8 +700,8 @@ class MainActivity : Activity() {
         val p = T.p
         if (!silent) flash("> generando el globo de bloqueo…")
         BG.execute {
-            val ok = ThemeWallpaper.apply(applicationContext, p, lockOnly = true)
-            MAIN.post { if (!silent || !ok) flash(if (ok) "> pantalla de bloqueo actualizada" else "no se pudo aplicar el fondo", !ok) }
+            val err = ThemeWallpaper.apply(applicationContext, p, lockOnly = true)
+            MAIN.post { if (!silent || err != null) flash(if (err == null) "> globo en la pantalla de bloqueo · se renueva cada 30 min" else "no se pudo poner el globo: $err", err != null) }
         }
     }
 

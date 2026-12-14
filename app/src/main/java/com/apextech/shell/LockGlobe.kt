@@ -92,8 +92,17 @@ object LockGlobe {
 
     fun apply(ctx: Context) {
         val bmp = render(ctx)
-        WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK)
+        if (blankCheck(bmp) == null) WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK)
         bmp.recycle()
+    }
+
+    /** Revisa que el globo se haya dibujado (que no sea una imagen lisa) antes de ponerla de fondo. */
+    fun blankCheck(bmp: Bitmap): String? {
+        val bg = bmp.getPixel(0, 0); var diff = 0; var n = 0
+        val step = maxOf(4, bmp.width / 90)
+        var y = bmp.height / 4
+        while (y < bmp.height) { var x = 0; while (x < bmp.width) { n++; if (bmp.getPixel(x, y) != bg) diff++; x += step }; y += step }
+        return if (diff * 100 < n) "el globo salió vacío ($diff/$n puntos)" else null
     }
 }
 

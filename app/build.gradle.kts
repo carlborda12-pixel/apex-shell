@@ -23,8 +23,8 @@ android {
         applicationId = "com.apextech.shell"
         minSdk = 29
         targetSdk = 35
-        versionCode = 43
-        versionName = "3.13"
+        versionCode = 44
+        versionName = "3.14"
     }
 
     signingConfigs {
