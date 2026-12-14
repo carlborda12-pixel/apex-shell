@@ -667,6 +667,7 @@ class MainActivity : Activity() {
             "escudo" -> go("escudo")
             "lab" -> { go("escudo"); shield.show("lab") }
             "bloqueo", "pantalla de bloqueo" -> applyWallpaper()
+            "huella" -> { if (LockScreen.withFingerprint(this)) flash("huella en la pantalla apex: activa") else { flash("accesibilidad › apex · pantalla de bloqueo con huella → activar"); LockScreen.openAccess(this) } }
             "lock", "pantalla apex" -> { if (LockScreen.enable(this)) flash("pantalla de bloqueo apex activada · apagá y prendé la pantalla") else flash("activá \"mostrar sobre otras apps\" para Apex y repetí la orden") }
             "protector", "salvapantallas" -> { open(Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)); flash("elegí \"Apex · globo\"") }
             "panel", "notificaciones", "cortina" -> panel.show()

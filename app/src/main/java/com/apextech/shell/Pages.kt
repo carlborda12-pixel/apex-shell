@@ -282,6 +282,10 @@ class HomePage(a: MainActivity) : Page(a) {
                 else if (LockScreen.enable(a)) a.flash("listo: apagá la pantalla y prendela para verla")
                 else a.flash("activá \"mostrar sobre otras apps\" para Apex y volvé a tocar acá")
             },
+            Sheet.Row(if (LockScreen.withFingerprint(a)) "huella en la pantalla apex: activa ✓" else "activar la huella en la pantalla apex", T.p.accent, R.drawable.ic_fp) {
+                if (LockScreen.withFingerprint(a)) a.flash("ya está: apoyá el dedo con la pantalla apex visible")
+                else { a.flash("accesibilidad › apex · pantalla de bloqueo con huella → activar"); LockScreen.openAccess(a) }
+            },
             Sheet.Row("poner / actualizar el globo de bloqueo", T.p.secondary, R.drawable.ic_lock) { a.applyWallpaper() },
             Sheet.Row("guardar el globo en la galería", 0, R.drawable.ic_plus) {
                 BG.execute { val b = LockGlobe.render(a); val ok = LockGlobe.saveToGallery(a, b); b.recycle(); MAIN.post { a.flash(if (ok) "> guardado en Imágenes › Apex (apex-globo.png)" else "no se pudo guardar", !ok) } }

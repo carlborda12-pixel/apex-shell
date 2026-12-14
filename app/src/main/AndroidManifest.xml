@@ -140,6 +140,29 @@
             android:showWhenLocked="true"
             android:taskAffinity="com.apextech.shell.lock"
             android:theme="@style/Theme.ApexShell" />
+        <!-- pide el pin del sistema desde la pantalla apex con huella (invisible) -->
+        <activity
+            android:name=".UnlockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity="com.apextech.shell.unlock"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- pantalla apex con huella: ventana de accesibilidad encima del bloqueo -->
+        <service
+            android:name=".ApexAccess"
+            android:exported="true"
+            android:label="@string/access_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/apex_access" />
+        </service>
         <!-- renueva el globo del fondo de bloqueo cada 30 minutos -->
         <service
             android:name=".LockGlobeJob"

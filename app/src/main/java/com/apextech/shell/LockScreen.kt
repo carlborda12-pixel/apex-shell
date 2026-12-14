@@ -37,11 +37,13 @@ import java.util.Locale
 object LockScreen {
     private const val KEY = "apex_lock"
     fun enabled(ctx: Context) = Prefs(ctx).sp.getBoolean(KEY, false)
-    fun canShow(ctx: Context) = Settings.canDrawOverlays(ctx)
+    fun canShow(ctx: Context) = Settings.canDrawOverlays(ctx) || ApexAccess.instance != null
+    fun withFingerprint(ctx: Context) = ApexAccess.on(ctx)
+    fun openAccess(ctx: Context) = runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     /** Activa (pide el permiso si falta). Devuelve false si hay que ir a dar el permiso. */
     fun enable(ctx: Context): Boolean {
-        if (!canShow(ctx)) {
+        if (!canShow(ctx) && !withFingerprint(ctx)) {
             ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return false
         }
@@ -66,6 +68,9 @@ object LockScreen {
         if (!enabled(ctx) || !canShow(ctx) || p.panic || p.guest) return
         val am = ctx.getSystemService(AudioManager::class.java)
         if (am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_RINGTONE) return
+        // con el servicio de accesibilidad: ventana encima del bloqueo que deja usar la huella
+        ApexAccess.instance?.let { if (it.showLock()) return }
+        if (!Settings.canDrawOverlays(ctx)) return
         runCatching { ctx.startActivity(Intent(ctx, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)) }
     }
 }
@@ -83,7 +88,9 @@ class ApexLogoView(ctx: Context) : View(ctx) {
     }
 }
 
-class LockActivity : Activity() {
+/** La interfaz de la pantalla Apex: la usan la ventana de accesibilidad (con huella) y la actividad de respaldo. */
+class LockUi(private val ctx: Context, private val onUnlock: () -> Unit) {
+    val root = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK) }
     private lateinit var globe: GlobeView
     private lateinit var time: TextView
     private lateinit var cursor: View
@@ -95,7 +102,6 @@ class LockActivity : Activity() {
     private val fmtT = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val fmtD = SimpleDateFormat("EEE d MMM yyyy", Locale("es", "AR"))
     private var blink = true
-    private val present = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { finish() } }
     private val tick = object : Runnable {
         override fun run() {
             blink = !blink; cursor.alpha = if (blink) 0.85f else 0f; sudoCur.alpha = if (blink) 1f else 0f
@@ -106,64 +112,63 @@ class LockActivity : Activity() {
     private val data = object : Runnable { override fun run() { refreshData(); MAIN.postDelayed(this, 4000) } }
     private val pulse: (FwStore.Entry) -> Unit = { e -> if (e.blocked) MAIN.post { globe.hit(e.domain) } }
 
-    private fun mono(size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+    private fun mono(size: Float, color: Int, bold: Boolean = false) = TextView(ctx).apply {
         textSize = size * UiScale.f; setTextColor(color); gravity = Gravity.CENTER
-        typeface = if (bold) Fonts.monoBold(this@LockActivity) else Fonts.mono(this@LockActivity)
+        typeface = if (bold) Fonts.monoBold(ctx) else Fonts.mono(ctx)
     }
     private fun prompt(cmd: String, extra: CharSequence? = null): CharSequence {
         val b = SpannableStringBuilder()
-        b.append("apex@${Prefs(this).sp.getString("lock_host", "moto")}:~$ ", ForegroundColorSpan(T.p.muted), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        b.append("apex@${Prefs(ctx).sp.getString("lock_host", "moto")}:~$ ", ForegroundColorSpan(T.p.muted), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         b.append(cmd, ForegroundColorSpan(T.p.text), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (extra != null) { b.append("  "); b.append(extra) }
         return b
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setShowWhenLocked(true)
-        setTurnScreenOn(false)
-        val prefs = Prefs(this); T.p = prefs.palette
+    fun build(hintText: String) {
+        val prefs = Prefs(ctx); T.p = prefs.palette
+        val resources = ctx.resources
         val dp = { v: Float -> (v * resources.displayMetrics.density).toInt() }
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 
-        content.addView(ApexLogoView(this), LinearLayout.LayoutParams(dp(42f), dp(42f)).apply { topMargin = dp(18f) })
-        content.addView(TextView(this).apply {
-            text = "APEXTECH"; textSize = 12f; setTextColor(0xFFF4F4F0.toInt()); letterSpacing = 0.55f; typeface = Fonts.sans(this@LockActivity); gravity = Gravity.CENTER
+        content.addView(ApexLogoView(ctx), LinearLayout.LayoutParams(dp(42f), dp(42f)).apply { topMargin = dp(18f) })
+        content.addView(TextView(ctx).apply {
+            text = "APEXTECH"; textSize = 12f; setTextColor(0xFFF4F4F0.toInt()); letterSpacing = 0.55f; typeface = Fonts.sans(ctx); gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6f) })
         content.addView(mono(12f, T.p.text).apply { text = prompt("date") }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14f) })
-        val timeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val timeRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         time = mono(64f, T.p.primary, bold = true).apply { includeFontPadding = false }
-        cursor = View(this).apply { setBackgroundColor(T.p.primary) }
+        cursor = View(ctx).apply { setBackgroundColor(T.p.primary) }
         timeRow.addView(time); timeRow.addView(cursor, LinearLayout.LayoutParams(dp(16f), dp(48f)).apply { leftMargin = dp(6f) })
         content.addView(timeRow, LinearLayout.LayoutParams(-2, -2))
         date = mono(11.5f, T.p.muted)
         content.addView(date, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2f) })
         shieldLine = mono(11.5f, T.p.text)
         content.addView(shieldLine, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8f) })
-        globe = GlobeView(this).apply { shield = true; frameMs = 70L; animate = !prefs.eco }
+        globe = GlobeView(ctx).apply { shield = true; frameMs = 70L; animate = !prefs.eco }
         val dm = resources.displayMetrics
         val gw = minOf(dm.widthPixels - dp(24f), (dm.heightPixels * 0.4f).toInt())
         content.addView(globe, LinearLayout.LayoutParams(gw, -2).apply { topMargin = dp(2f) })
         log = mono(11.5f, T.p.text).apply { setLineSpacing(0f, 1.25f) }
         content.addView(log, LinearLayout.LayoutParams(-2, -2))
-        val sudoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val sudoRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         sudoRow.addView(mono(11.5f, T.p.accent).apply { text = "[sudo] contraseña para ${prefs.sp.getString("lock_user", "carlos")}: " })
-        sudoCur = View(this).apply { setBackgroundColor(T.p.primary) }
+        sudoCur = View(ctx).apply { setBackgroundColor(T.p.primary) }
         sudoRow.addView(sudoCur, LinearLayout.LayoutParams(dp(8f), dp(14f)))
         content.addView(mono(11.5f, T.p.text).apply { text = prompt("sudo unlock") }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10f) })
         content.addView(sudoRow, LinearLayout.LayoutParams(-2, -2))
 
         val hint = mono(10f, T.p.muted).apply {
-            text = "⌃\nTOCÁ O DESLIZÁ PARA DESBLOQUEAR\nhuella: con la pantalla apagada"; letterSpacing = 0.25f; setLineSpacing(0f, 1.35f)
+            text = hintText; letterSpacing = 0.25f; setLineSpacing(0f, 1.35f)
             setOnClickListener { unlock() }
         }
         root.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         root.addView(hint, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = dp(18f) })
-        setContentView(root)
-        Ui.edgeToEdge(window)
-        root.setOnApplyWindowInsetsListener { v, ins -> val i = Ui.insets(ins); v.setPadding(i[0], i[1], i[2], i[3]); ins }
+        // en la ventana de accesibilidad a veces no llegan los márgenes del sistema: mínimo la barra de estado
+        val sbId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val sbH = if (sbId > 0) resources.getDimensionPixelSize(sbId) else dp(28f)
+        root.setPadding(0, sbH, 0, dp(24f))
+        root.setOnApplyWindowInsetsListener { v, ins -> val i = Ui.insets(ins); v.setPadding(i[0], maxOf(i[1], sbH), i[2], maxOf(i[3], dp(24f))); ins }
 
         // deslizar hacia arriba
         var downY = 0f; var downX = 0f; var downAt = 0L
@@ -182,30 +187,24 @@ class LockActivity : Activity() {
         // bloqueos recientes del firewall como impactos en la cúpula
         val now = System.currentTimeMillis()
         FwStore.recent(300).filter { it.blocked && now - it.t < 600_000L }.take(6).forEach { globe.hit(it.domain, it.t) }
-        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(present, IntentFilter(Intent.ACTION_USER_PRESENT), Context.RECEIVER_NOT_EXPORTED)
-        else registerReceiver(present, IntentFilter(Intent.ACTION_USER_PRESENT))
     }
 
     private fun unlock() {
-        val km = getSystemService(KeyguardManager::class.java)
         content.animate().translationY(-content.height * 0.08f).alpha(0f).setDuration(180).start()
-        if (km.isKeyguardLocked) km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() { finish() }
-            override fun onDismissCancelled() { content.animate().translationY(0f).alpha(1f).setDuration(200).start() }
-            override fun onDismissError() { finish() }
-        }) else finish()
+        onUnlock()
     }
+    fun restore() { content.animate().translationY(0f).alpha(1f).setDuration(200).start() }
 
     private fun refreshTime() {
         val n = Date()
         val t = fmtT.format(n); if (time.text != t) time.text = t
-        val w = Weather.cached(Prefs(this))
+        val w = Weather.cached(Prefs(ctx))
         val d = fmtD.format(n).replace(".", "") + " · posadas" + (w?.let { " · ${it.temp.toInt()}°" } ?: "")
         if (date.text != d) date.text = d
     }
 
     private fun refreshData() {
-        val p = Prefs(this)
+        val p = Prefs(ctx)
         // línea del escudo
         val today = FwStore.blockedTotal
         val b = SpannableStringBuilder()
@@ -222,7 +221,7 @@ class LockActivity : Activity() {
         val lines = ArrayList<L>()
         NotifStore.list().take(4).forEach { lines += L(it.time, "[ msg]", T.p.secondary, it.app.lowercase(Locale.ROOT)) }
         FwStore.recent(200).filter { it.blocked }.take(2).forEach { lines += L(it.t, "[ blk]", T.p.danger, "rastreador" + if (it.country.isNotEmpty()) " · ${it.country}" else "") }
-        val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val bat = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val lvl = bat?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1) } ?: -1
         if (FwStore.running) lines += L(System.currentTimeMillis() - 1, "[ ok ]", T.p.primary, "firewall · $today bloqueos")
         else if (lvl >= 0) lines += L(System.currentTimeMillis() - 1, "[ ok ]", T.p.primary, "batería $lvl%")
@@ -239,20 +238,170 @@ class LockActivity : Activity() {
         log.text = sb
     }
 
-    override fun onResume() {
-        super.onResume()
+    fun start() {
         refreshTime(); refreshData()
-        globe.animate = !Prefs(this).eco
+        globe.animate = !Prefs(ctx).eco
         FwStore.pulses.add(pulse)
+        MAIN.removeCallbacks(tick); MAIN.removeCallbacks(data)
         MAIN.post(tick); MAIN.post(data)
         content.translationY = 0f; content.alpha = 1f
     }
-    override fun onPause() {
-        super.onPause()
+    fun stop() {
         globe.animate = false
         FwStore.pulses.remove(pulse)
         MAIN.removeCallbacks(tick); MAIN.removeCallbacks(data)
     }
+}
+
+/** Respaldo sin accesibilidad: una actividad encima del bloqueo (Android no escucha la huella mientras la tapa). */
+class LockActivity : Activity() {
+    private lateinit var ui: LockUi
+    private val present = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { finish() } }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setShowWhenLocked(true)
+        setTurnScreenOn(false)
+        ui = LockUi(this) { dismiss() }
+        ui.build("⌃\nTOCÁ O DESLIZÁ PARA DESBLOQUEAR\nhuella: activá \"pantalla apex con huella\" en ajustes")
+        setContentView(ui.root)
+        Ui.edgeToEdge(window)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(present, IntentFilter(Intent.ACTION_USER_PRESENT), Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(present, IntentFilter(Intent.ACTION_USER_PRESENT))
+    }
+
+    private fun dismiss() {
+        val km = getSystemService(KeyguardManager::class.java)
+        if (km.isKeyguardLocked) km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() { finish() }
+            override fun onDismissCancelled() { ui.restore() }
+            override fun onDismissError() { finish() }
+        }) else finish()
+    }
+
+    override fun onResume() { super.onResume(); ui.start() }
+    override fun onPause() { super.onPause(); ui.stop() }
     override fun onDestroy() { runCatching { unregisterReceiver(present) }; super.onDestroy() }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { /* el atrás no saca la pantalla: se desliza */ }
+}
+
+/** Pide el desbloqueo real (PIN / patrón) desde la ventana de accesibilidad: es invisible y se cierra sola. */
+class UnlockActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setShowWhenLocked(true)
+        val km = getSystemService(KeyguardManager::class.java)
+        if (!km.isKeyguardLocked) { finish(); return }
+        km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() { finish() }
+            override fun onDismissCancelled() { finish() }
+            override fun onDismissError() { finish() }
+        })
+    }
+}
+
+/**
+ * Servicio de accesibilidad de Apex: dibuja la pantalla Apex como ventana de accesibilidad encima del bloqueo.
+ * Al no ser una app "encima" del bloqueo, Android sigue escuchando la huella: al apoyar el dedo desbloquea
+ * y la ventana se va sola. No lee el contenido de otras apps (canRetrieveWindowContent = false).
+ */
+class ApexAccess : android.accessibilityservice.AccessibilityService() {
+    companion object {
+        @Volatile var instance: ApexAccess? = null
+        fun on(ctx: Context): Boolean {
+            val list = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+            return list.split(':').any { it.equals("${ctx.packageName}/${ApexAccess::class.java.name}", true) || it.equals("${ctx.packageName}/.ApexAccess", true) }
+        }
+    }
+    private var ui: LockUi? = null
+    private val wm by lazy { getSystemService(android.view.WindowManager::class.java) }
+    private val km by lazy { getSystemService(KeyguardManager::class.java) }
+    private val am by lazy { getSystemService(AudioManager::class.java) }
+    private var modeCb: Any? = null
+    private val sys = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_USER_PRESENT -> hide()
+                Intent.ACTION_SCREEN_ON -> ui?.start()      // con la pantalla apagada no anima nada (no gasta)
+                Intent.ACTION_SCREEN_OFF -> ui?.stop()
+            }
+        }
+    }
+    // por si se desbloquea sin USER_PRESENT (desbloqueo facial, smart lock): mira cada segundo mientras se ve
+    private val watch = object : Runnable {
+        override fun run() { if (ui == null) return; if (!km.isKeyguardLocked) { hide(); return }; MAIN.postDelayed(this, 1000) }
+    }
+
+    override fun onServiceConnected() {
+        instance = this
+        val f = IntentFilter().apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(sys, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(sys, f)
+        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching {
+            val l = AudioManager.OnModeChangedListener { m -> if (m == AudioManager.MODE_RINGTONE || m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION) MAIN.post { hide() } }
+            am.addOnModeChangedListener(mainExecutor, l); modeCb = l
+        }
+        LockScreen.register(applicationContext)
+    }
+
+    override fun onAccessibilityEvent(e: android.view.accessibility.AccessibilityEvent?) {
+        // si sobre el bloqueo aparece otra cosa (llamada, alarma, cámara) la pantalla Apex se aparta
+        if (ui == null || e == null || e.eventType != android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = e.packageName?.toString() ?: return
+        if (pkg != packageName && pkg != "com.android.systemui" && pkg != "android") hide()
+    }
+    override fun onInterrupt() {}
+
+    private var tries = 0
+    private val retry = Runnable { showLock() }
+    fun showLock(): Boolean {
+        if (ui != null) return true
+        // si el bloqueo tarda unos segundos en activarse, espera (hasta ~15 s) con la pantalla apagada
+        if (!km.isKeyguardLocked) {
+            val pm = getSystemService(android.os.PowerManager::class.java)
+            if (!pm.isInteractive && tries++ < 15) { MAIN.removeCallbacks(retry); MAIN.postDelayed(retry, 1000) } else tries = 0
+            return true
+        }
+        tries = 0
+        val u = LockUi(this) { askUnlock() }
+        return try {
+            u.build("⌃\nTOCÁ O DESLIZÁ · O APOYÁ TU HUELLA")
+            val lp = android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.graphics.PixelFormat.OPAQUE)
+            lp.gravity = Gravity.TOP or Gravity.START
+            if (android.os.Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            lp.screenOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            wm.addView(u.root, lp)
+            ui = u
+            if (getSystemService(android.os.PowerManager::class.java).isInteractive) u.start()
+            MAIN.postDelayed(watch, 1000)
+            true
+        } catch (e: Exception) { false }
+    }
+
+    fun hide() {
+        val u = ui ?: return
+        ui = null
+        MAIN.removeCallbacks(watch)
+        u.stop()
+        runCatching { wm.removeView(u.root) }
+    }
+
+    /** Deslizar / tocar: saca la pantalla Apex y pide el PIN del sistema (la huella ya funcionaba antes). */
+    private fun askUnlock() {
+        MAIN.postDelayed({
+            hide()
+            if (km.isKeyguardLocked) runCatching { startActivity(Intent(this, UnlockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+        }, 170)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        hide(); instance = null
+        runCatching { unregisterReceiver(sys) }
+        if (android.os.Build.VERSION.SDK_INT >= 31) (modeCb as? AudioManager.OnModeChangedListener)?.let { runCatching { am.removeOnModeChangedListener(it) } }
+        return super.onUnbind(intent)
+    }
+    override fun onDestroy() { hide(); instance = null; super.onDestroy() }
 }
