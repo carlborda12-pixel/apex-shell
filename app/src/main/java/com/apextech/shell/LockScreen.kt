@@ -149,14 +149,14 @@ class LockActivity : Activity() {
         log = mono(11.5f, T.p.text).apply { setLineSpacing(0f, 1.25f) }
         content.addView(log, LinearLayout.LayoutParams(-2, -2))
         val sudoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        sudoRow.addView(mono(11.5f, T.p.accent).apply { text = "[sudo] huella o pin para ${prefs.sp.getString("lock_user", "carlos")}: " })
+        sudoRow.addView(mono(11.5f, T.p.accent).apply { text = "[sudo] contraseña para ${prefs.sp.getString("lock_user", "carlos")}: " })
         sudoCur = View(this).apply { setBackgroundColor(T.p.primary) }
         sudoRow.addView(sudoCur, LinearLayout.LayoutParams(dp(8f), dp(14f)))
         content.addView(mono(11.5f, T.p.text).apply { text = prompt("sudo unlock") }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10f) })
         content.addView(sudoRow, LinearLayout.LayoutParams(-2, -2))
 
         val hint = mono(10f, T.p.muted).apply {
-            text = "⌃\nDESLIZÁ PARA DESBLOQUEAR"; letterSpacing = 0.3f; setLineSpacing(0f, 1.3f)
+            text = "⌃\nTOCÁ O DESLIZÁ PARA DESBLOQUEAR\nhuella: con la pantalla apagada"; letterSpacing = 0.25f; setLineSpacing(0f, 1.35f)
             setOnClickListener { unlock() }
         }
         root.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
@@ -166,13 +166,15 @@ class LockActivity : Activity() {
         root.setOnApplyWindowInsetsListener { v, ins -> val i = Ui.insets(ins); v.setPadding(i[0], i[1], i[2], i[3]); ins }
 
         // deslizar hacia arriba
-        var downY = 0f
+        var downY = 0f; var downX = 0f; var downAt = 0L
         root.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> downY = e.rawY
+                MotionEvent.ACTION_DOWN -> { downY = e.rawY; downX = e.rawX; downAt = System.currentTimeMillis() }
                 MotionEvent.ACTION_MOVE -> { val dy = (e.rawY - downY).coerceAtMost(0f); content.translationY = dy * 0.4f; content.alpha = 1f + dy / (root.height * 0.8f) }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (downY - e.rawY > dp(110f)) unlock() else { content.animate().translationY(0f).alpha(1f).setDuration(200).start() }
+                    val tap = kotlin.math.abs(e.rawY - downY) < dp(12f) && kotlin.math.abs(e.rawX - downX) < dp(12f) && System.currentTimeMillis() - downAt < 400
+                    if (e.actionMasked == MotionEvent.ACTION_UP && (tap || downY - e.rawY > dp(110f))) unlock()
+                    else content.animate().translationY(0f).alpha(1f).setDuration(200).start()
                 }
             }
             true
