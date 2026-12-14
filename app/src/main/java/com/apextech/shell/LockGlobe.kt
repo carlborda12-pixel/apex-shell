@@ -92,9 +92,34 @@ object LockGlobe {
 
     fun apply(ctx: Context) {
         val bmp = render(ctx)
-        if (blankCheck(bmp) == null) WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK)
+        if (blankCheck(bmp) == null) setBoth(ctx, bmp)
         bmp.recycle()
     }
+
+    /** Pone la imagen en inicio y bloqueo. Devuelve el id del fondo de bloqueo (0 = falló). */
+    fun setBoth(ctx: Context, bmp: Bitmap): Int {
+        val wm = WallpaperManager.getInstance(ctx)
+        val id = wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+        // algunos sistemas solo aplican la primera bandera: se refuerza el bloqueo por separado
+        runCatching { if (wm.getWallpaperId(WallpaperManager.FLAG_LOCK) <= 0) wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK) }
+        return id
+    }
+
+    /** Guarda el globo en la galería (Imágenes › Apex) para poder ponerlo a mano desde los ajustes del sistema. */
+    fun saveToGallery(ctx: Context, bmp: Bitmap): Boolean = runCatching {
+        val cr = ctx.contentResolver
+        val sp = Prefs(ctx).sp
+        sp.getString("lock_globe_uri", null)?.let { runCatching { cr.delete(android.net.Uri.parse(it), null, null) } }
+        val v = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "apex-globo.png")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Apex")
+        }
+        val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: return false
+        cr.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        sp.edit().putString("lock_globe_uri", uri.toString()).apply()
+        true
+    }.getOrDefault(false)
 
     /** Revisa que el globo se haya dibujado (que no sea una imagen lisa) antes de ponerla de fondo. */
     fun blankCheck(bmp: Bitmap): String? {

@@ -278,6 +278,9 @@ class HomePage(a: MainActivity) : Page(a) {
             Sheet.Row("ajustes", T.p.primary, R.drawable.ic_gear) { a.openSettings() },
             Sheet.Row("cambiar tema · ${T.p.next().label}", 0, R.drawable.ic_refresh) { a.changePalette(T.p.next()) },
             Sheet.Row("poner / actualizar el globo de bloqueo", T.p.secondary, R.drawable.ic_lock) { a.applyWallpaper() },
+            Sheet.Row("guardar el globo en la galería", 0, R.drawable.ic_plus) {
+                BG.execute { val b = LockGlobe.render(a); val ok = LockGlobe.saveToGallery(a, b); b.recycle(); MAIN.post { a.flash(if (ok) "> guardado en Imágenes › Apex (apex-globo.png)" else "no se pudo guardar", !ok) } }
+            },
             *(if (LockGlobe.enabled(a)) arrayOf(Sheet.Row("quitar el globo de bloqueo…", 0, R.drawable.ic_x) {
                 a.sheet.menu("¿quitar el globo de la pantalla de bloqueo?", listOf(
                     Sheet.Row("sí, volver al fondo del sistema", T.p.danger, R.drawable.ic_x) { LockGlobe.disable(a); a.flash("listo: la pantalla de bloqueo usa el fondo del sistema") },

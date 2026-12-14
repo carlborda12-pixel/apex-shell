@@ -455,8 +455,10 @@ object ThemeWallpaper {
         val bmp = LockGlobe.render(ctx)
         val err = LockGlobe.blankCheck(bmp)
         if (err != null) { bmp.recycle(); err } else {
-            val flags = if (lockOnly) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM
-            val id = WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, flags)
+            // inicio y bloqueo a la vez: Apex no muestra el fondo del sistema, y así se reemplaza el fondo animado
+            // de fábrica (en Motorola, con un fondo animado debajo, el sistema ignora la imagen solo de bloqueo)
+            val id = LockGlobe.setBoth(ctx, bmp)
+            LockGlobe.saveToGallery(ctx, bmp)
             bmp.recycle()
             if (id == 0) "el sistema no aceptó el fondo" else { LockGlobe.turnOn(ctx); null }
         }
