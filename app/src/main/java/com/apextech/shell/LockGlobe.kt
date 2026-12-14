@@ -28,14 +28,21 @@ object LockGlobe {
 
     fun enabled(ctx: Context) = Prefs(ctx).sp.getBoolean(KEY, false)
 
-    fun enable(ctx: Context) {
-        Prefs(ctx).sp.edit().putBoolean(KEY, true).apply()
-        Thread { runCatching { apply(ctx) } }.start()
+    /** Activa la renovación cada 30 minutos (sin dibujar ahora). */
+    fun turnOn(ctx: Context) { Prefs(ctx).sp.edit().putBoolean(KEY, true).apply(); schedule(ctx) }
+
+    fun schedule(ctx: Context) {
         val js = ctx.getSystemService(JobScheduler::class.java)
+        if (js.getPendingJob(JOB) != null) return
         js.schedule(JobInfo.Builder(JOB, ComponentName(ctx, LockGlobeJob::class.java))
             .setPeriodic(30 * 60 * 1000L)
             .setPersisted(true)
             .build())
+    }
+
+    fun enable(ctx: Context) {
+        turnOn(ctx)
+        Thread { runCatching { apply(ctx) } }.start()
     }
 
     fun disable(ctx: Context) {
@@ -76,7 +83,10 @@ object LockGlobe {
         c.save(); c.translate((w - gw) / 2f, gy - globe.measuredHeight / 2f); globe.draw(c); c.restore()
 
         val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.mono(ctx); textSize = ctx.sp(10f); color = T.p.muted; textAlign = Paint.Align.CENTER; letterSpacing = 0.12f }
-        c.drawText("posadas  -27.37  -55.90", w / 2f, gy + globe.measuredHeight / 2f + ctx.dp(14), txt)
+        val by = gy + globe.measuredHeight / 2f
+        c.drawText("posadas  -27.37  -55.90", w / 2f, by + ctx.dp(10), txt)
+        txt.color = withAlpha(T.p.primary, 0xC0); txt.letterSpacing = 0.5f; txt.textSize = ctx.sp(11f)
+        c.drawText("APEX//SHELL", w / 2f, by + ctx.dp(36), txt)
         return bmp
     }
 

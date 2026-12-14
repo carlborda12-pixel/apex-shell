@@ -133,8 +133,9 @@ class SettingsActivity : Activity() {
         }
 
         section("pantalla de bloqueo")
-        action("aplicar fondo orbital", "bloqueo") { applyWallpaper(false) }
+        action("aplicar el globo de bloqueo", "bloqueo") { applyWallpaper(false) }
         toggle("actualizarlo al cambiar de tema", prefs.lockWallAuto) { prefs.lockWallAuto = it }
+        toggle("renovarlo cada 30 min (día y noche, conexiones)", LockGlobe.enabled(this)) { if (it) LockGlobe.enable(this) else LockGlobe.disable(this) }
 
         section("seguridad")
         action("pin de apex", if (PinStore.has(prefs)) "cambiar" else "crear") { toMain("change_pin") }
@@ -238,7 +239,7 @@ class SettingsActivity : Activity() {
 
     private fun applyWallpaper(silent: Boolean) {
         val pal = T.p
-        if (!silent) flash.show("> generando fondo orbital…")
+        if (!silent) flash.show("> generando el globo de bloqueo…")
         BG.execute {
             val ok = ThemeWallpaper.apply(applicationContext, pal, lockOnly = true)
             MAIN.post { if (!isDestroyed && (!silent || !ok)) flash.show(if (ok) "> pantalla de bloqueo actualizada" else "no se pudo aplicar el fondo", !ok) }

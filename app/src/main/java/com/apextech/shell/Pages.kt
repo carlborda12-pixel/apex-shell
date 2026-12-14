@@ -281,7 +281,7 @@ class HomePage(a: MainActivity) : Page(a) {
             },
             Sheet.Row("ajustes", T.p.primary, R.drawable.ic_gear) { a.openSettings() },
             Sheet.Row("cambiar tema · ${T.p.next().label}", 0, R.drawable.ic_refresh) { a.changePalette(T.p.next()) },
-            Sheet.Row("fondo orbital de bloqueo", 0, R.drawable.ic_lock) { a.applyWallpaper() },
+            Sheet.Row("actualizar el globo de bloqueo", 0, R.drawable.ic_lock) { a.applyWallpaper() },
             Sheet.Row("modo foco", T.p.accent, R.drawable.ic_moon) { a.launcher.focusMenu() },
             Sheet.Row("perfil: ${Profiles.current(a.prefs)}", 0, R.drawable.ic_user) { a.launcher.profileMenu() },
             Sheet.Row("agregar widget", 0, R.drawable.ic_plus) { a.launcher.addWidget() },
@@ -617,7 +617,7 @@ object Commands {
         Cmd("alarma", "alarma antirrobo"), Cmd("monitor", "estado de mis sistemas"), Cmd("vigilante", "cambios sospechosos"), Cmd("foco", "modo foco"),
         Cmd("perfil", "trabajo / personal"), Cmd("mapa", "mapa de conexiones"), Cmd("widget", "agregar widget"), Cmd("ping", "ping"), Cmd("whois", "whois"), Cmd("speed", "velocidad"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),
         Cmd("pass", "generar clave · /pass 20"), Cmd("link", "verificar un link"), Cmd("panico", "modo pánico"),
-        Cmd("invitado", "modo invitado"), Cmd("tema", "cambia el color"), Cmd("fondo", "fondo orbital de bloqueo"),
+        Cmd("invitado", "modo invitado"), Cmd("tema", "cambia el color"), Cmd("fondo", "globo en la pantalla de bloqueo"),
         Cmd("eco", "modo eco on/off"), Cmd("ajustes", "ajustes de apex"), Cmd("wifi", "panel de internet"),
         Cmd("bt", "bluetooth"), Cmd("sistema", "ajustes de android"), Cmd("avisos", "permiso de notificaciones"),
         Cmd("contactos", "buscar contactos"), Cmd("ocultas", "apps ocultas"), Cmd("home", "elegir launcher"), Cmd("ayuda", "esta ayuda")

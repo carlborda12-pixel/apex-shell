@@ -446,59 +446,13 @@ class Fx(ctx: Context, private val prefs: Prefs) {
 }
 
 // ============================================================================
-// Fondo orbital para la pantalla de bloqueo (imagen fija: cero consumo)
+// Fondo de la pantalla de bloqueo: el globo del inicio (imagen fija, se renueva cada 30 min)
 // ============================================================================
 object ThemeWallpaper {
     fun apply(ctx: Context, p: Palette, lockOnly: Boolean = true): Boolean = try {
-        val d = ctx.resources.displayMetrics.density
-        val w: Int; val h: Int
-        if (Build.VERSION.SDK_INT >= 30) {
-            val b = ctx.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-            w = b.width(); h = b.height()
-        } else { val dm = ctx.resources.displayMetrics; w = dm.widthPixels; h = dm.heightPixels }
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.drawColor(p.bg)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val cx = w / 2f; val cy = h * 0.33f; val R = w * 0.40f
-        paint.shader = RadialGradient(cx, cy, w * 0.8f, intArrayOf(withAlpha(p.primary, 0x38), withAlpha(p.secondary, 0x0C), Color.TRANSPARENT), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-        paint.shader = null
-
-        // marcas
-        for (i in 0 until 120) {
-            val a = Math.toRadians(i * 3.0)
-            val major = i % 10 == 0
-            paint.color = withAlpha(p.primary, if (major) 0x99 else 0x40)
-            paint.strokeWidth = (if (major) 2f else 1f) * d
-            val r1 = R + 26 * d; val r2 = r1 - (if (major) 14 else 7) * d
-            c.drawLine(cx + (r1 * sin(a)).toFloat(), cy - (r1 * cos(a)).toFloat(), cx + (r2 * sin(a)).toFloat(), cy - (r2 * cos(a)).toFloat(), paint)
-        }
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 2 * d; paint.color = withAlpha(p.primary, 0x88); c.drawCircle(cx, cy, R, paint)
-        paint.strokeWidth = 1.5f * d; paint.color = withAlpha(p.secondary, 0x77)
-        paint.pathEffect = DashPathEffect(floatArrayOf(3 * d, 9 * d), 0f); c.drawCircle(cx, cy, R * 0.85f, paint); paint.pathEffect = null
-        paint.strokeWidth = 1f * d; paint.color = withAlpha(p.accent, 0x77)
-        paint.pathEffect = DashPathEffect(floatArrayOf(60 * d, 20 * d), 0f); c.drawCircle(cx, cy, R * 0.69f, paint); paint.pathEffect = null
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = 4 * d; paint.color = p.primary; paint.setShadowLayer(8 * d, 0f, 0f, p.primary)
-        val o = RectF(cx - R - 10 * d, cy - R - 10 * d, cx + R + 10 * d, cy + R + 10 * d)
-        c.drawArc(o, -90f, 90f, false, paint)
-        paint.strokeWidth = 3 * d; paint.color = withAlpha(p.secondary, 0xCC); paint.setShadowLayer(6 * d, 0f, 0f, p.secondary)
-        c.drawArc(o, 90f, 90f, false, paint)
-        paint.clearShadowLayer(); paint.style = Paint.Style.FILL
-
-        // katakana laterales
-        paint.typeface = Fonts.mono(ctx); paint.textSize = 10 * d; paint.color = withAlpha(p.primary, 0x30)
-        val kana = "アペックスシェルネットランナー接続確立"
-        kana.forEachIndexed { i, ch -> c.drawText(ch.toString(), if (i % 2 == 0) 20 * d else w - 30 * d, h * 0.6f + i * 14 * d, paint) }
-
-        paint.textAlign = Paint.Align.CENTER
-        paint.letterSpacing = 0.5f; paint.textSize = 11 * d; paint.color = withAlpha(p.primary, 0xC0)
-        c.drawText("APEX//SHELL", cx, h * 0.77f, paint)
-        paint.letterSpacing = 0.35f; paint.textSize = 8 * d; paint.color = p.muted
-        c.drawText(p.label.uppercase() + " · ネットランナー", cx, h * 0.77f + 18 * d, paint)
-
+        T.p = p
+        LockGlobe.turnOn(ctx)
+        val bmp = LockGlobe.render(ctx)
         val flags = if (lockOnly) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM
         WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, flags)
         bmp.recycle()

@@ -97,6 +97,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         T.p = prefs.palette
+        // 3.13: el fondo de bloqueo de Apex pasa a ser el globo (una vez, si usabas el fondo automático)
+        if (!prefs.sp.getBoolean("lock_globe_v1", false)) {
+            prefs.sp.edit().putBoolean("lock_globe_v1", true).apply()
+            if (prefs.lockWallAuto || LockGlobe.enabled(this)) { val ctx = applicationContext; val pal = prefs.palette; BG.execute { ThemeWallpaper.apply(ctx, pal, lockOnly = true) } }
+        } else if (LockGlobe.enabled(this)) LockGlobe.schedule(this)
         fx = Fx(this, prefs)
         icons = IconLoader(this)
         spec = Layout.of(this)
@@ -693,7 +698,7 @@ class MainActivity : Activity() {
 
     fun applyWallpaper(silent: Boolean = false) {
         val p = T.p
-        if (!silent) flash("> generando fondo orbital…")
+        if (!silent) flash("> generando el globo de bloqueo…")
         BG.execute {
             val ok = ThemeWallpaper.apply(applicationContext, p, lockOnly = true)
             MAIN.post { if (!silent || !ok) flash(if (ok) "> pantalla de bloqueo actualizada" else "no se pudo aplicar el fondo", !ok) }
