@@ -752,6 +752,7 @@ class Slider(ctx: Context) : View(ctx) {
     var value = 0.5f
         set(v) { field = v.coerceIn(0f, 1f); invalidate() }
     var onChange: ((Float, Boolean) -> Unit)? = null
+    var tint: Int? = null
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val thumb = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -778,13 +779,14 @@ class Slider(ctx: Context) : View(ctx) {
         track.color = withAlpha(T.p.primary, 0x1C)
         c.drawRoundRect(r, th / 2, th / 2, track)
         val x = pad + value * (width - pad * 2)
-        fill.shader = LinearGradient(pad, 0f, width - pad, 0f, T.p.secondary, T.p.primary, Shader.TileMode.CLAMP)
+        val tc = tint
+        if (tc != null) { fill.shader = null; fill.color = tc } else fill.shader = LinearGradient(pad, 0f, width - pad, 0f, T.p.secondary, T.p.primary, Shader.TileMode.CLAMP)
         r.right = x
         c.drawRoundRect(r, th / 2, th / 2, fill)
         thumb.style = Paint.Style.FILL; thumb.color = T.p.bg
         c.drawCircle(x, cy, dp(9).toFloat(), thumb)
-        thumb.style = Paint.Style.STROKE; thumb.strokeWidth = dp(3).toFloat(); thumb.color = T.p.primary
-        thumb.setShadowLayer(dp(6).toFloat(), 0f, 0f, T.p.primary)
+        thumb.style = Paint.Style.STROKE; thumb.strokeWidth = dp(3).toFloat(); thumb.color = tc ?: T.p.primary
+        thumb.setShadowLayer(dp(6).toFloat(), 0f, 0f, tc ?: T.p.primary)
         c.drawCircle(x, cy, dp(8).toFloat(), thumb)
         thumb.clearShadowLayer()
     }

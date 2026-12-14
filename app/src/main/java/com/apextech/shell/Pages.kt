@@ -621,7 +621,7 @@ class AppsPage(a: MainActivity) : Page(a) {
 object Commands {
     class Cmd(val name: String, val desc: String)
     val list = listOf(
-        Cmd("escudo", "panel de seguridad"), Cmd("academia", "aprender ciberseguridad · lecciones, quiz y labs"), Cmd("protector", "protector de pantalla con el globo"), Cmd("bloqueo", "poner / actualizar el globo de bloqueo"), Cmd("lock", "pantalla de bloqueo apex (globo + terminal)"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
+        Cmd("escudo", "panel de seguridad"), Cmd("academia", "aprender ciberseguridad · lecciones, quiz y labs"), Cmd("protector", "protector de pantalla con el globo"), Cmd("bloqueo", "poner / actualizar el globo de bloqueo"), Cmd("lock", "pantalla de bloqueo apex (globo + terminal)"), Cmd("panel", "panel rápido: accesos y notificaciones"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
         Cmd("cve", "vulnerabilidades explotadas"), Cmd("qr", "qr seguro"), Cmd("2fa", "autenticador"), Cmd("firewall", "conexiones y bloqueos"),
         Cmd("alarma", "alarma antirrobo"), Cmd("monitor", "estado de mis sistemas"), Cmd("vigilante", "cambios sospechosos"), Cmd("foco", "modo foco"),
         Cmd("perfil", "trabajo / personal"), Cmd("mapa", "mapa de conexiones"), Cmd("widget", "agregar widget"), Cmd("ping", "ping"), Cmd("whois", "whois"), Cmd("speed", "velocidad"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),

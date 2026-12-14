@@ -1,5 +1,7 @@
 package com.apextech.shell
 
+import android.annotation.SuppressLint
+
 import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
@@ -23,6 +25,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import java.text.SimpleDateFormat
@@ -35,6 +38,7 @@ class MainActivity : Activity() {
     lateinit var fx: Fx
     lateinit var sheet: Sheet
     lateinit var pin: PinOverlay
+    lateinit var panel: QuickPanel
     private lateinit var charge: ChargeOverlay
     private lateinit var flashV: Flash
     lateinit var spec: Layout
@@ -152,7 +156,8 @@ class MainActivity : Activity() {
         overlay = FrameLayout(this)
         root.addView(overlay, flp())
         sheet = Sheet(overlay, fx)
-        pin = PinOverlay(this); charge = ChargeOverlay(this); flashV = Flash(this)
+        pin = PinOverlay(this); charge = ChargeOverlay(this); flashV = Flash(this); panel = QuickPanel(this)
+        overlay.addView(panel.root, flp())
         overlay.addView(charge.root, flp())
         overlay.addView(flashV.view, flp(WRAP, WRAP, Gravity.CENTER))
         overlay.addView(pin.root, flp())
@@ -177,6 +182,7 @@ class MainActivity : Activity() {
             appsPage.setKeyboard(ime)
             sheet.bottomInset = p[3]
             pin.root.setPadding(0, p[1], 0, p[3])
+            panel.applyInsets(p[1])
             guestView?.setPadding(p[0], p[1], p[2], p[3])
             ins
         }
@@ -274,6 +280,7 @@ class MainActivity : Activity() {
         super.onStop()
         launcher.widgets.stop()
         sheet.dismiss()
+        panel.hide()
         charge.hide()
         if (current == "apps") appsPage.clear()
         if (shield.sub == "vault" || shield.sub == "totp") shield.show("hub")
@@ -344,10 +351,41 @@ class MainActivity : Activity() {
         return true
     }
 
+    // ---------------------------------------------------------------- deslizar hacia abajo en el inicio
+    private var pullY = 0f; private var pullX = 0f; private var pulling = 0   // 0 nada · 1 mirando · 2 abrió · -1 descartado
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pullY = e.rawY; pullX = e.rawX
+                pulling = if (current == "inicio" && !panel.isShowing && !sheet.isShowing && !pin.isShowing && !charge.isShowing && !prefs.guest
+                    && home.root.scrollY == 0 && e.rawY < resources.displayMetrics.heightPixels * 0.7f) 1 else 0
+            }
+            MotionEvent.ACTION_MOVE -> if (pulling == 1) {
+                val dy = e.rawY - pullY; val dx = kotlin.math.abs(e.rawX - pullX)
+                if (dx > dp(40) || dy < -dp(20)) pulling = -1
+                else if (dy > dp(72) && dy > dx * 2) {
+                    pulling = 2
+                    super.dispatchTouchEvent(MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }.also { MAIN.post { it.recycle() } })
+                    fx.tap(root)
+                    if (prefs.sp.getBoolean("panel_pull", true)) panel.show() else expandSystemPanel()
+                    return true
+                }
+            }
+        }
+        if (pulling == 2) { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) pulling = 0; return true }
+        return super.dispatchTouchEvent(e)
+    }
+
+    @SuppressLint("WrongConstant")
+    private fun expandSystemPanel() {
+        try { val sb = getSystemService("statusbar"); sb.javaClass.getMethod("expandNotificationsPanel").invoke(sb) } catch (e: Exception) { }
+    }
+
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         when {
+            panel.isShowing -> panel.hide()
             sheet.isShowing -> sheet.dismiss()
             pin.isShowing -> pin.hide()
             charge.isShowing -> charge.hide()
@@ -631,6 +669,7 @@ class MainActivity : Activity() {
             "bloqueo", "pantalla de bloqueo" -> applyWallpaper()
             "lock", "pantalla apex" -> { if (LockScreen.enable(this)) flash("pantalla de bloqueo apex activada · apagá y prendé la pantalla") else flash("activá \"mostrar sobre otras apps\" para Apex y repetí la orden") }
             "protector", "salvapantallas" -> { open(Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)); flash("elegí \"Apex · globo\"") }
+            "panel", "notificaciones", "cortina" -> panel.show()
             "academia", "aprender", "curso", "estudiar" -> AcademyActivity.open(this, if (arg.startsWith("term")) "term" else if (arg.startsWith("rep")) "review" else null)
             "tls", "cert" -> { go("escudo"); shield.show("lab:tls") }
             "dns" -> { go("escudo"); shield.show("lab:dns") }
