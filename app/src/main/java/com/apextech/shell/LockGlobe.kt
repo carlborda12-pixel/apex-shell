@@ -1,0 +1,98 @@
+package com.apextech.shell
+
+import android.app.WallpaperManager
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.os.Build
+import android.view.View
+import android.view.WindowManager
+
+/**
+ * Globo en la pantalla de bloqueo. Android no deja reemplazar esa pantalla (la hora y las notificaciones
+ * las dibuja el sistema), pero sí su fondo: dibujamos el globo del inicio con el día y la noche del momento
+ * y las conexiones del firewall, y lo ponemos como fondo de bloqueo. Se renueva cada 30 minutos con
+ * JobScheduler (un dibujo de pocos milisegundos), así la noche avanza sobre el mapa.
+ */
+object LockGlobe {
+    private const val JOB = 4711
+    private const val KEY = "lock_globe"
+
+    fun enabled(ctx: Context) = Prefs(ctx).sp.getBoolean(KEY, false)
+
+    fun enable(ctx: Context) {
+        Prefs(ctx).sp.edit().putBoolean(KEY, true).apply()
+        Thread { runCatching { apply(ctx) } }.start()
+        val js = ctx.getSystemService(JobScheduler::class.java)
+        js.schedule(JobInfo.Builder(JOB, ComponentName(ctx, LockGlobeJob::class.java))
+            .setPeriodic(30 * 60 * 1000L)
+            .setPersisted(true)
+            .build())
+    }
+
+    fun disable(ctx: Context) {
+        Prefs(ctx).sp.edit().putBoolean(KEY, false).apply()
+        ctx.getSystemService(JobScheduler::class.java).cancel(JOB)
+        // vuelve a usar el mismo fondo que la pantalla de inicio
+        runCatching { WallpaperManager.getInstance(ctx).clear(WallpaperManager.FLAG_LOCK) }
+    }
+
+    private fun screen(ctx: Context): Pair<Int, Int> {
+        val wm = ctx.getSystemService(WindowManager::class.java)
+        if (Build.VERSION.SDK_INT >= 30) { val b = wm.maximumWindowMetrics.bounds; return b.width() to b.height() }
+        val m = android.util.DisplayMetrics(); @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(m); return m.widthPixels to m.heightPixels
+    }
+
+    fun render(ctx: Context): Bitmap {
+        val prefs = Prefs(ctx)
+        T.p = prefs.palette
+        val (w, h) = screen(ctx)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(T.p.bg)
+        // halo suave detrás del globo
+        val gy = h * 0.6f
+        val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = RadialGradient(w / 2f, gy, w * 0.75f, withAlpha(T.p.primary, 0x14), 0, Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), halo)
+
+        val globe = GlobeView(ctx)
+        globe.animate = false
+        globe.centerOn(-55.9 + 18)
+        globe.fwOn = FwStore.running
+        if (FwStore.running && !prefs.panic && !prefs.guest) {
+            globe.dests = FwStore.countries.values.map { cs -> synchronized(cs) { GlobeView.Dest(cs.code, cs.hits, cs.trackers) } }.filter { it.hits > 0 }.sortedByDescending { it.hits }
+        }
+        val gw = (w * 0.94f).toInt()
+        globe.measure(View.MeasureSpec.makeMeasureSpec(gw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        globe.layout(0, 0, globe.measuredWidth, globe.measuredHeight)
+        c.save(); c.translate((w - gw) / 2f, gy - globe.measuredHeight / 2f); globe.draw(c); c.restore()
+
+        val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.mono(ctx); textSize = ctx.sp(10f); color = T.p.muted; textAlign = Paint.Align.CENTER; letterSpacing = 0.12f }
+        c.drawText("posadas  -27.37  -55.90", w / 2f, gy + globe.measuredHeight / 2f + ctx.dp(14), txt)
+        return bmp
+    }
+
+    fun apply(ctx: Context) {
+        val bmp = render(ctx)
+        WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK)
+        bmp.recycle()
+    }
+}
+
+/** Renueva el fondo de bloqueo con el globo cada 30 minutos. */
+class LockGlobeJob : JobService() {
+    override fun onStartJob(p: JobParameters): Boolean {
+        if (!LockGlobe.enabled(this)) return false
+        Thread { runCatching { LockGlobe.apply(this) }; jobFinished(p, false) }.start()
+        return true
+    }
+    override fun onStopJob(p: JobParameters) = false
+}

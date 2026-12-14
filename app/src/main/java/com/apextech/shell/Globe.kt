@@ -46,6 +46,8 @@ class GlobeView(ctx: Context) : View(ctx) {
     private val home = -27.37f to -55.9f
     private val tilt = Math.toRadians(-14.0)
     private var lon0 = Math.toRadians(-55.9 + 25)   // arranca con Posadas a la vista
+    /** Gira el globo para que esa longitud quede al centro (para dibujarlo quieto, como en el fondo de bloqueo). */
+    fun centerOn(lon: Double) { lon0 = Math.toRadians(lon); invalidate() }
     private var lastFrame = 0L
     private var dragUntil = 0L
     private val spinPerMs = 2 * PI / 120_000.0       // una vuelta cada 2 minutos

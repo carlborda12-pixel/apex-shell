@@ -272,6 +272,10 @@ class HomePage(a: MainActivity) : Page(a) {
             Sheet.Row((if (a.prefs.sp.getBoolean("ticker", true)) "[x]" else "[ ]") + " ticker de novedades", 0, R.drawable.ic_list) {
                 a.prefs.sp.edit().putBoolean("ticker", !a.prefs.sp.getBoolean("ticker", true)).apply(); a.rebuildUi()
             },
+            Sheet.Row(if (LockGlobe.enabled(a)) "globo en la pantalla de bloqueo: sí → quitar" else "poner el globo en la pantalla de bloqueo", T.p.secondary, R.drawable.ic_refresh) {
+                if (LockGlobe.enabled(a)) { LockGlobe.disable(a); a.flash("listo: la pantalla de bloqueo vuelve al fondo de inicio") }
+                else { LockGlobe.enable(a); a.flash("globo en la pantalla de bloqueo · se renueva cada 30 min") }
+            },
             Sheet.Row("estilo de inicio: ${NAMES[style] ?: style} → ${NAMES[NEXT[style] ?: "globo"]}", T.p.secondary, R.drawable.ic_refresh) {
                 a.prefs.sp.edit().putString("home_style", NEXT[style] ?: "globo").apply(); a.rebuildUi()
             },
@@ -608,7 +612,7 @@ class AppsPage(a: MainActivity) : Page(a) {
 object Commands {
     class Cmd(val name: String, val desc: String)
     val list = listOf(
-        Cmd("escudo", "panel de seguridad"), Cmd("academia", "aprender ciberseguridad · lecciones, quiz y labs"), Cmd("protector", "protector de pantalla con el globo"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
+        Cmd("escudo", "panel de seguridad"), Cmd("academia", "aprender ciberseguridad · lecciones, quiz y labs"), Cmd("protector", "protector de pantalla con el globo"), Cmd("bloqueo", "globo en la pantalla de bloqueo (activar/quitar)"), Cmd("auditar", "escanear qr de un sistema"), Cmd("lab", "laboratorio de seguridad"), Cmd("tls", "revisar certificado"), Cmd("dns", "dns y mail"),
         Cmd("cve", "vulnerabilidades explotadas"), Cmd("qr", "qr seguro"), Cmd("2fa", "autenticador"), Cmd("firewall", "conexiones y bloqueos"),
         Cmd("alarma", "alarma antirrobo"), Cmd("monitor", "estado de mis sistemas"), Cmd("vigilante", "cambios sospechosos"), Cmd("foco", "modo foco"),
         Cmd("perfil", "trabajo / personal"), Cmd("mapa", "mapa de conexiones"), Cmd("widget", "agregar widget"), Cmd("ping", "ping"), Cmd("whois", "whois"), Cmd("speed", "velocidad"), Cmd("red", "escáner de red"), Cmd("boveda", "bóveda cifrada"),
