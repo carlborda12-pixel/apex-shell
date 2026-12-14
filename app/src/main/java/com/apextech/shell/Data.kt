@@ -148,8 +148,8 @@ object NotifStore {
 }
 
 class NotifService : NotificationListenerService() {
-    override fun onListenerConnected() { NotifStore.service = this; NotifStore.rebuild(this) }
-    override fun onListenerDisconnected() { NotifStore.service = null; NotifStore.clear() }
+    override fun onListenerConnected() { NotifStore.service = this; NotifStore.rebuild(this); LockScreen.register(applicationContext) }
+    override fun onListenerDisconnected() { NotifStore.service = null; NotifStore.clear(); LockScreen.unregister(applicationContext) }
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         // modo foco: los avisos de apps en pausa esperan hasta que termine
         if (sbn != null && !sbn.isOngoing && sbn.packageName != packageName) {

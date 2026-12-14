@@ -136,6 +136,7 @@ class SettingsActivity : Activity() {
         action("aplicar el globo de bloqueo", "bloqueo") { applyWallpaper(false) }
         toggle("actualizarlo al cambiar de tema", prefs.lockWallAuto) { prefs.lockWallAuto = it }
         toggle("renovarlo cada 30 min (día y noche, conexiones)", LockGlobe.enabled(this)) { if (it) LockGlobe.enable(this) else LockGlobe.disable(this) }
+        toggle("pantalla de bloqueo apex (globo + terminal, encima del bloqueo)", LockScreen.enabled(this)) { if (it) { if (!LockScreen.enable(this)) flash.show("activá \"mostrar sobre otras apps\" y volvé a encenderlo") } else LockScreen.disable(this) }
 
         section("seguridad")
         action("pin de apex", if (PinStore.has(prefs)) "cambiar" else "crear") { toMain("change_pin") }

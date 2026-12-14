@@ -97,6 +97,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         T.p = prefs.palette
+        LockScreen.register(applicationContext)   // respaldo: también lo registra el servicio de notificaciones
         // 3.13: el fondo de bloqueo de Apex pasa a ser el globo (una vez, si usabas el fondo automático)
         if (!prefs.sp.getBoolean("lock_globe_v1", false)) {
             prefs.sp.edit().putBoolean("lock_globe_v1", true).apply()
@@ -628,6 +629,7 @@ class MainActivity : Activity() {
             "escudo" -> go("escudo")
             "lab" -> { go("escudo"); shield.show("lab") }
             "bloqueo", "pantalla de bloqueo" -> applyWallpaper()
+            "lock", "pantalla apex" -> { if (LockScreen.enable(this)) flash("pantalla de bloqueo apex activada · apagá y prendé la pantalla") else flash("activá \"mostrar sobre otras apps\" para Apex y repetí la orden") }
             "protector", "salvapantallas" -> { open(Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)); flash("elegí \"Apex · globo\"") }
             "academia", "aprender", "curso", "estudiar" -> AcademyActivity.open(this, if (arg.startsWith("term")) "term" else if (arg.startsWith("rep")) "review" else null)
             "tls", "cert" -> { go("escudo"); shield.show("lab:tls") }

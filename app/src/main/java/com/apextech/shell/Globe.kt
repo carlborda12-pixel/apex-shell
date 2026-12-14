@@ -39,6 +39,26 @@ class GlobeView(ctx: Context) : View(ctx) {
     var fwOn = false
     var status = ""
     var onTap: ((String?) -> Unit)? = null
+    /**
+     * Modo escudo (pantalla de bloqueo): la "A" de ApexTech gigante detrás, una cúpula verde alrededor del globo,
+     * los bloqueos del firewall chocando contra la cúpula y la barra verde del logo abajo.
+     */
+    var shield = false
+    private class Hit(val ang: Float, val t0: Long)
+    private val hits = ArrayList<Hit>()
+    /** Un bloqueo del firewall: una línea roja que viene de afuera y choca contra la cúpula. */
+    fun hit(seed: String, at: Long = System.currentTimeMillis()) {
+        hits.add(Hit(((seed.hashCode() and 0xffff) / 65535f) * 2f * PI.toFloat(), at)); while (hits.size > 8) hits.removeAt(0)
+        if (animate) invalidate()
+    }
+    private val aPath = Path().apply { moveTo(413f, 40f); lineTo(698f, 610f); lineTo(583f, 610f); lineTo(413f, 268f); lineTo(242f, 610f); lineTo(128f, 610f); close() }
+    private val brand = 0xFF2EE08E.toInt()
+    private val bone = 0xFFF4F4F0.toInt()
+    private val domeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(1.6f).toFloat(); pathEffect = android.graphics.DashPathEffect(floatArrayOf(ctx.dp(13).toFloat(), ctx.dp(7).toFloat()), 0f) }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var ringFor = 0
+    private val hitP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(1.3f).toFloat(); pathEffect = android.graphics.DashPathEffect(floatArrayOf(ctx.dp(3).toFloat(), ctx.dp(3).toFloat()), 0f) }
+
     /** Milisegundos entre cuadros: 66 (15 por segundo) alcanza porque gira despacio. */
     var frameMs = 66L
     var onLong: (() -> Unit)? = null
@@ -81,12 +101,13 @@ class GlobeView(ctx: Context) : View(ctx) {
 
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
+        if (shield) { setMeasuredDimension(width, (min(width, context.dp(430)) * 1.06f).toInt() + context.dp(18)); return }
         setMeasuredDimension(width, min(width, context.dp(430)) + context.dp(18))
     }
 
     private val cx get() = width / 2f
-    private val cy get() = context.dp(18) + (height - context.dp(18)) / 2f
-    private val radius get() = (min(width, height - context.dp(18)) / 2f) * 0.86f
+    private val cy get() = if (shield) context.dp(18) + (height - context.dp(18)) * 0.47f else context.dp(18) + (height - context.dp(18)) / 2f
+    private val radius get() = if (shield) min(width, height - context.dp(18)) / 2f * 0.6f else (min(width, height - context.dp(18)) / 2f) * 0.86f
 
     // -------------------------------------------------------------- arcos (círculo máximo con altura)
     private fun buildArcs() {
@@ -140,6 +161,13 @@ class GlobeView(ctx: Context) : View(ctx) {
         if (glowFor != width * 31 + height + T.p.primary) {
             glowFor = width * 31 + height + T.p.primary
             glow.shader = RadialGradient(cx, cy, R * 1.2f, intArrayOf(withAlpha(T.p.primary, 0x26), withAlpha(T.p.primary, 0x26), 0), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        }
+        if (shield) {
+            val sA = R * 2.9f / 570f
+            c.save(); c.translate(cx - 413f * sA, cy - R * 1.62f - 40f * sA); c.scale(sA, sA)
+            dot.color = withAlpha(bone, 0x0D); c.drawPath(aPath, dot)
+            line.color = withAlpha(bone, 0x6B); val lw = line.strokeWidth; line.strokeWidth = context.dp(1.2f) / sA; c.drawPath(aPath, line); line.strokeWidth = lw
+            c.restore()
         }
         c.drawCircle(cx, cy, R * 1.2f, glow)
         dot.color = withAlpha(T.p.surface, 0xF2); c.drawCircle(cx, cy, R, dot)
@@ -212,7 +240,10 @@ class GlobeView(ctx: Context) : View(ctx) {
             line.color = withAlpha(T.p.primary, ((1 - w) * 220).toInt()); c.drawCircle(out[0], out[1], context.dp(5) + context.dp(14) * w, line)
         }
 
+        if (shield) drawShield(c, now, R)
+
         // textos
+        if (shield) { if (animate && isShown) postInvalidateDelayed(frameMs); return }
         hud.textAlign = Paint.Align.LEFT; hud.color = T.p.muted
         c.drawText("GLOBE.LIVE // 地球", 0f, context.dp(10).toFloat(), hud)
         hud.textAlign = Paint.Align.RIGHT; hud.color = if (fwOn) T.p.primary else T.p.muted
@@ -220,6 +251,41 @@ class GlobeView(ctx: Context) : View(ctx) {
         if (status.isNotEmpty()) { hud.textAlign = Paint.Align.CENTER; hud.color = if (dests.any { it.trackers * 2 > it.hits }) T.p.danger else T.p.muted; c.drawText(status, cx, height - context.dp(2).toFloat(), hud) }
 
         if (animate && isShown) postInvalidateDelayed(frameMs)
+    }
+
+    private fun drawShield(c: Canvas, now: Long, R: Float) {
+        val d2 = R * 1.1f
+        if (ringFor != width * 31 + height) {
+            ringFor = width * 31 + height
+            ring.shader = RadialGradient(cx, cy, d2 + context.dp(6), intArrayOf(0, 0, withAlpha(brand, 0x1A), 0), floatArrayOf(0f, R / (d2 + context.dp(6)), 0.9f, 1f), Shader.TileMode.CLAMP)
+        }
+        c.drawCircle(cx, cy, d2 + context.dp(6), ring)
+        domeP.color = withAlpha(brand, 0xD8); domeP.setShadowLayer(context.dp(6).toFloat(), 0f, 0f, brand)
+        c.save(); c.rotate(((now / 120L) % 360L).toFloat() * if (animate) 1f else 0f, cx, cy); c.drawCircle(cx, cy, d2, domeP); c.restore()
+        dot.color = withAlpha(brand, 0x8C)
+        for (i in 0 until 24) { val a = i / 24.0 * 2 * PI; c.drawCircle(cx + (cos(a) * d2).toFloat(), cy + (sin(a) * d2).toFloat(), context.dp(1.2f).toFloat(), dot) }
+        // bloqueos de los últimos 10 minutos: líneas rojas que chocan contra la cúpula
+        val it = hits.iterator()
+        while (it.hasNext()) {
+            val h = it.next(); val age = now - h.t0
+            if (age > 600_000L) { it.remove(); continue }
+            val fade = (1f - age / 600_000f).coerceIn(0.25f, 1f)
+            val grow = if (age < 1200L) age / 1200f else 1f
+            val ca = cos(h.ang); val sa = sin(h.ang)
+            val r0 = d2 * 1.36f; val r1 = r0 - (r0 - d2) * grow
+            hitP.color = withAlpha(T.p.danger, (0xCC * fade).toInt())
+            c.drawLine(cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1, hitP)
+            if (grow >= 1f) {
+                val pulse = if (age < 2400L) 1f + (2400L - age) / 2400f else 1f
+                dot.color = withAlpha(T.p.danger, (0x5A * fade).toInt()); c.drawCircle(cx + ca * d2, cy + sa * d2, context.dp(6) * pulse, dot)
+                dot.color = withAlpha(T.p.danger, (0xFF * fade).toInt()); c.drawCircle(cx + ca * d2, cy + sa * d2, context.dp(2.4f).toFloat(), dot)
+            }
+        }
+        // la barra verde del logo, abajo
+        dot.color = brand; dot.setShadowLayer(context.dp(10).toFloat(), 0f, 0f, brand)
+        val bw = R * 0.48f; val by = cy + d2 + context.dp(14)
+        c.drawRect(cx - bw / 2, by, cx + bw / 2, by + R * 0.095f, dot)
+        dot.clearShadowLayer()
     }
 
     private fun graticule(c: Canvas, lat: Double?, lon: Double?) {

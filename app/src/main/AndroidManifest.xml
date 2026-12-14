@@ -4,6 +4,8 @@
 
     <!-- normales: se conceden al instalar -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- especial (la da el usuario): para mostrar la pantalla de bloqueo apex encima del bloqueo -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -128,6 +130,16 @@
             </intent-filter>
         </activity>
 
+        <!-- pantalla de bloqueo apex: se muestra encima del bloqueo del sistema; al deslizar pide la huella o el pin reales -->
+        <activity
+            android:name=".LockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:taskAffinity="com.apextech.shell.lock"
+            android:theme="@style/Theme.ApexShell" />
         <!-- renueva el globo del fondo de bloqueo cada 30 minutos -->
         <service
             android:name=".LockGlobeJob"
