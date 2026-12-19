@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>concurso side</title>
+  <link rel="stylesheet" href="../css/app.css">
+  <link rel="stylesheet" href="concurso.css">
+  <script>
+    // Apex Shell (android) abre esta página dentro de la app: colores por la dirección y progreso en la app (puente ApexAndroid).
+    window.APEX_MOBILE = true;
+    (function () {
+      var q = new URLSearchParams(location.search), r = document.documentElement.style;
+      ["bg", "surface", "primary", "secondary", "accent", "danger", "text", "muted"].forEach(function (k) { var v = q.get(k); if (v) r.setProperty("--" + k, "#" + v); });
+      var p = q.get("primary");
+      if (p) { r.setProperty("--line", "#" + p + "29"); r.setProperty("--line2", "#" + p + "4d"); }
+      var A = window.ApexAndroid, mem = {};
+      window.__TAURI__ = { core: { invoke: function (cmd, args) {
+        if (cmd === "store_get") return Promise.resolve(A ? A.get(args.key) : (mem[args.key] || null));
+        if (cmd === "store_set") { if (A) A.set(args.key, args.value); else mem[args.key] = args.value; return Promise.resolve(null); }
+        return Promise.reject(new Error("no disponible"));
+      } } };
+    })();
+  </script>
+</head>
+<body>
+  <main id="main"><div id="page" class="page"></div></main>
+  <div id="flash"></div>
+  <div id="sheet"></div>
+  <script src="../js/concurso-notes.js"></script>
+  <script src="../js/concurso-data.js"></script>
+  <script src="../js/concurso-data2.js"></script>
+  <script src="../js/concurso.js"></script>
+  <script>Concurso.start();</script>
+</body>
+</html>

@@ -679,6 +679,7 @@ class MainActivity : Activity() {
             "lock", "pantalla apex" -> { if (LockScreen.enable(this)) flash("pantalla de bloqueo apex activada · apagá y prendé la pantalla") else flash("activá \"mostrar sobre otras apps\" para Apex y repetí la orden") }
             "protector", "salvapantallas" -> { open(Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)); flash("elegí \"Apex · globo\"") }
             "panel", "notificaciones", "cortina" -> panel.show()
+            "concurso", "side", "examen", "eni" -> AcademyActivity.concurso(this)
             "academia", "aprender", "curso", "estudiar" -> AcademyActivity.open(this, if (arg.startsWith("term")) "term" else if (arg.startsWith("rep")) "review" else null)
             "tls", "cert" -> { go("escudo"); shield.show("lab:tls") }
             "dns" -> { go("escudo"); shield.show("lab:dns") }

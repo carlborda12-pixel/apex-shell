@@ -110,6 +110,19 @@ class Lab(private val a: MainActivity, private val s: ShieldPage) {
         ac.addView(a.icon(R.drawable.ic_chevron, T.p.primary, 16), lp(a.dp(16), a.dp(16)))
         ac.setOnClickListener { a.fx.tap(it); AcademyActivity.open(a) }
         c.addView(ac, lp().m(b = a.dp(10)))
+        // concurso SIDE: guía para el examen de conocimientos generales
+        val cz = a.hbox(Gravity.CENTER_VERTICAL).apply { background = Bg.card(a, 20); setPadding(a.dp(14), a.dp(14), a.dp(12), a.dp(14)) }
+        cz.addView(FrameLayout(a).apply {
+            background = Bg.circle(a, T.p.accent, T.p.accent)
+            addView(a.icon(R.drawable.ic_shield, T.p.bg, 20), flp(a.dp(20), a.dp(20), Gravity.CENTER))
+        }, lp(a.dp(44), a.dp(44)).m(r = a.dp(12)))
+        val czText = a.vbox()
+        czText.addView(a.text("concurso SIDE", 15f))
+        czText.addView(a.text("conocimientos generales · simulacro · errores · fichas · apuntes", 9.5f, T.p.muted, mono = true))
+        cz.addView(czText, lp(0, WRAP, 1f))
+        cz.addView(a.icon(R.drawable.ic_chevron, T.p.accent, 16), lp(a.dp(16), a.dp(16)))
+        cz.setOnClickListener { a.fx.tap(it); AcademyActivity.concurso(a) }
+        c.addView(cz, lp().m(b = a.dp(10)))
         tools.chunked(2).forEach { pair ->
             val r = a.hbox()
             pair.forEachIndexed { i, t ->

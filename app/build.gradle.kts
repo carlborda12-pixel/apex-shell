@@ -23,8 +23,8 @@ android {
         applicationId = "com.apextech.shell"
         minSdk = 29
         targetSdk = 35
-        versionCode = 50
-        versionName = "3.20"
+        versionCode = 51
+        versionName = "3.21"
     }
 
     signingConfigs {
@@ -67,7 +67,7 @@ android {
 val academyDir = layout.buildDirectory.dir("generated/academy-assets")
 val copyAcademy = tasks.register<Sync>("copyAcademy") {
     from(rootProject.file("desktop/src")) {
-        include("mobile/**", "css/app.css", "fonts/**", "js/core.js", "js/lab.js", "js/term.js", "js/academy*.js")
+        include("mobile/**", "css/app.css", "fonts/**", "js/core.js", "js/lab.js", "js/term.js", "js/academy*.js", "js/concurso*.js")
     }
     into(academyDir.map { it.dir("academy") })
 }

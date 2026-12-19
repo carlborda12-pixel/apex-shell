@@ -58,8 +58,10 @@ class AcademyActivity : Activity() {
         val q = listOf("bg" to T.p.bg, "surface" to T.p.surface, "primary" to T.p.primary, "secondary" to T.p.secondary, "accent" to T.p.accent, "danger" to T.p.danger, "text" to T.p.text, "muted" to T.p.muted)
             .joinToString("&") { "${it.first}=${hex(it.second)}" }
         val open = intent.getStringExtra("open")?.takeIf { it in setOf("term", "review") }?.let { "&open=$it" } ?: ""
+        // "concurso": guía de estudio del examen de conocimientos generales de la SIDE (misma pantalla, otra página)
+        val pageFile = if (intent.getStringExtra("page") == "concurso") "concurso.html" else "academia.html"
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else web.loadUrl("file:///android_asset/academy/mobile/academia.html?$q$open")
+        else web.loadUrl("file:///android_asset/academy/mobile/$pageFile?$q$open")
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
@@ -72,6 +74,7 @@ class AcademyActivity : Activity() {
     override fun onDestroy() { web.destroy(); super.onDestroy() }
 
     companion object {
+        fun concurso(ctx: Context) = ctx.startActivity(Intent(ctx, AcademyActivity::class.java).putExtra("page", "concurso"))
         fun open(ctx: Context, what: String? = null) =
             ctx.startActivity(Intent(ctx, AcademyActivity::class.java).apply { what?.let { putExtra("open", it) } })
     }

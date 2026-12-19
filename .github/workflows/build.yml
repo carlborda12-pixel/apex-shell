@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     # la academia del celular usa los archivos de desktop/src: esos sí disparan el apk
-    paths: ["**", "!desktop/**", "desktop/src/mobile/**", "desktop/src/js/academy*.js", "desktop/src/js/term.js", "desktop/src/js/core.js", "desktop/src/js/lab.js", "desktop/src/css/app.css", "!.github/workflows/deck.yml", "!.github/workflows/deck-check.yml"]
+    paths: ["**", "!desktop/**", "desktop/src/mobile/**", "desktop/src/js/academy*.js", "desktop/src/js/concurso*.js", "desktop/src/js/term.js", "desktop/src/js/core.js", "desktop/src/js/lab.js", "desktop/src/css/app.css", "!.github/workflows/deck.yml", "!.github/workflows/deck-check.yml"]
   workflow_dispatch: {}
 
 permissions:
