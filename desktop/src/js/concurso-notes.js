@@ -1,18 +1,29 @@
 /* Concurso SIDE · áreas, apuntes de repaso y checklist del día del examen. */
+// Bloques del temario informado. w = peso en el simulacro (0 = solo práctica).
+window.CBLOQUES = [
+  { id: 1, name: "Institucionalidad y marco legal" },
+  { id: 2, name: "Geopolítica, defensa y región" },
+  { id: 3, name: "Seguridad de la información" },
+  { id: 4, name: "Razonamiento, redacción y comprensión" },
+  { id: 5, name: "Cultura general (base)" }
+];
 window.CAREAS = [
-  { id: "int",   name: "Sistema de inteligencia", short: "Inteligencia", ic: "◉", w: 7 },
-  { id: "con",   name: "Constitución e instituciones", short: "Constitución", ic: "§", w: 8 },
-  { id: "his",   name: "Historia argentina", short: "Historia arg.", ic: "⌛", w: 7 },
-  { id: "geoar", name: "Geografía argentina", short: "Geografía arg.", ic: "◭", w: 5 },
-  { id: "mundo", name: "Mundo y organismos internacionales", short: "Mundo", ic: "◍", w: 5 },
-  { id: "univ",  name: "Historia universal", short: "Historia univ.", ic: "⏳", w: 3 },
-  { id: "act",   name: "Actualidad 2025-2026", short: "Actualidad", ic: "◷", w: 3 },
-  { id: "eco",   name: "Economía y Estado", short: "Economía", ic: "$", w: 3 },
-  { id: "log",   name: "Razonamiento lógico-matemático", short: "Lógica", ic: "∑", w: 4 },
-  { id: "ver",   name: "Lengua y comprensión", short: "Lengua", ic: "¶", w: 3 },
-  { id: "tec",   name: "Tecnología y ciberseguridad", short: "Tecnología", ic: "⌘", w: 1 },
-  { id: "eti",   name: "Ética pública y derechos humanos", short: "Ética", ic: "⚖", w: 1 },
-  { id: "mias",  name: "Mis preguntas", short: "Mías", ic: "+", w: 0 }
+  { id: "con",   b: 1, name: "Poderes, atribuciones y control parlamentario", short: "Constitución", ic: "§", w: 7 },
+  { id: "int",   b: 1, name: "Ley de Inteligencia y sistema de inteligencia", short: "Inteligencia", ic: "◉", w: 7 },
+  { id: "eti",   b: 1, name: "Datos personales, transparencia y ética pública", short: "Transparencia", ic: "⚖", w: 5 },
+  { id: "geo",   b: 2, name: "Cono Sur, Atlántico Sur, crimen e infraestructura", short: "Geopolítica", ic: "◭", w: 7 },
+  { id: "mundo", b: 2, name: "Mundo y organismos internacionales", short: "Mundo", ic: "◍", w: 3 },
+  { id: "act",   b: 2, name: "Actualidad 2025-2026", short: "Actualidad", ic: "◷", w: 3 },
+  { id: "eco",   b: 2, name: "Economía y Estado", short: "Economía", ic: "$", w: 1 },
+  { id: "tec",   b: 3, name: "Seguridad de la información e ISO 27001", short: "Seg. información", ic: "⌘", w: 6 },
+  { id: "ana",   b: 4, name: "Falacias, sesgos, escenarios y síntesis", short: "Análisis", ic: "⊘", w: 4 },
+  { id: "dec",   b: 4, name: "Casos de decisión", short: "Casos", ic: "⇢", w: 3 },
+  { id: "ver",   b: 4, name: "Lengua y comprensión de textos", short: "Lengua", ic: "¶", w: 2 },
+  { id: "log",   b: 4, name: "Razonamiento lógico-matemático", short: "Lógica", ic: "∑", w: 2 },
+  { id: "his",   b: 5, name: "Historia argentina", short: "Historia arg.", ic: "⌛", w: 0 },
+  { id: "geoar", b: 5, name: "Geografía argentina", short: "Geografía arg.", ic: "▲", w: 0 },
+  { id: "univ",  b: 5, name: "Historia universal", short: "Historia univ.", ic: "⏳", w: 0 },
+  { id: "mias",  b: 5, name: "Mis preguntas", short: "Mías", ic: "+", w: 0 }
 ];
 
 window.CNOTES = {
@@ -72,8 +83,17 @@ con: `
 <li>Presidente: 4 años, una reelección consecutiva. Mismos requisitos que senador + nativo o hijo de nativo.</li>
 <li>Elección directa con balotaje: gana con +45%, o 40% y 10 puntos de ventaja.</li>
 <li>Jefe de Gabinete (1994): ejerce la administración general; envía el presupuesto; informa al Congreso; removible por moción de censura (mayoría absoluta de cada Cámara).</li>
+<li>Veto total o parcial; el Congreso insiste con 2/3 de cada Cámara (art. 83). Indulto y conmutación (art. 99 inc. 5). Refrendo ministerial (art. 100).</li>
+<li>Delegación legislativa prohibida salvo administración o emergencia, con plazo y bases (art. 76).</li>
 <li><b>DNU</b> (art. 99 inc. 3): nunca en materia <b>penal, tributaria, electoral ni de partidos</b>. Control: Comisión Bicameral Permanente (Ley 26.122).</li>
 <li>Acefalía (Ley 20.972): presidente provisional del Senado → presidente de Diputados → presidente de la Corte.</li>
+</ul>
+<h3>Control parlamentario</h3>
+<ul>
+<li>División de poderes: Montesquieu («El espíritu de las leyes»): que el poder frene al poder.</li>
+<li>Herramientas: interpelación de ministros (art. 71), informe mensual del jefe de Gabinete alternando Cámaras (art. 101), moción de censura, juicio político, pedidos de informes y comisiones investigadoras.</li>
+<li>Control de DNU: Comisión Bicameral Permanente (8 diputados + 8 senadores, Ley 26.122). Control de la inteligencia: Comisión Bicameral de Fiscalización de los Organismos y Actividades de Inteligencia.</li>
+<li>Auxiliares: Auditoría General de la Nación (cuentas) y Defensor del Pueblo.</li>
 </ul>
 <h3>Poder Judicial y órganos de control</h3>
 <ul>
@@ -154,6 +174,8 @@ act: `
 <li>Elecciones legislativas 26/10/2025: ganó La Libertad Avanza.</li>
 <li>Mundial 2026 (EE.UU., México, Canadá; 48 selecciones): <b>España</b> 1-0 a Argentina en el alargue (19/7, Ferran Torres).</li>
 <li>Chile: <b>José Antonio Kast</b> (desde 11/3/2026) · Brasil: <b>Lula</b> reelecto (25/10/2026, cuarto mandato) · EE.UU.: <b>Donald Trump</b> (desde 20/1/2025).</li>
+<li>Paraguay: <b>Pedro Alliana</b> (desde 6/11/2026, tras la destitución de Santiago Peña) · Bolivia: <b>Rodrigo Paz</b> · Uruguay: <b>Yamandú Orsi</b>.</li>
+<li>Acuerdo <b>Mercosur-UE</b>: firmado en Asunción el 17/1/2026, aplicación provisional desde el 1/5/2026.</li>
 <li>Papa <b>León XIV</b> (desde mayo de 2025) · Nobel de la Paz 2025: <b>María Corina Machado</b>.</li>
 <li>ONU: Guterres se va el 31/12/2026; a mediados de diciembre el Consejo de Seguridad no había elegido sucesor.</li>
 </ul>`,
@@ -197,6 +219,24 @@ ver: `
 </ul>`,
 
 tec: `
+<h3>Conceptos base</h3>
+<ul>
+<li><b>Confidencialidad</b> (solo quien está autorizado), <b>integridad</b> (sin alteraciones), <b>disponibilidad</b> (accesible cuando se necesita). Se suman autenticidad y no repudio.</li>
+<li>Autenticación = quién sos · autorización = qué podés hacer. Mínimo privilegio, necesidad de saber, segregación de funciones, defensa en profundidad.</li>
+</ul>
+<h3>Gestión de riesgos e ISO/IEC 27001</h3>
+<ul>
+<li>Activo, amenaza (lo que daña), vulnerabilidad (la debilidad). Riesgo ≈ probabilidad × impacto.</li>
+<li>Tratamiento: <b>evitar, mitigar, transferir</b> (seguro) o <b>aceptar</b>. Riesgo residual: lo que queda tras los controles.</li>
+<li><b>ISO/IEC 27001</b>: SGSI certificable, ciclo PDCA. Anexo A (2022): <b>93 controles en 4 temas</b> (organizacionales, personas, físicos, tecnológicos). ISO 27002: guía de controles. ISO 27005: riesgos.</li>
+<li>Sector público nacional: requisitos mínimos de seguridad de la información (DA 641/2021).</li>
+</ul>
+<h3>Higiene digital y manejo documental</h3>
+<ul>
+<li>Ingeniería social: phishing, spear phishing, whaling, vishing (teléfono), smishing (SMS), pretexting (historia falsa), baiting (USB carnada), tailgating (colarse tras alguien).</li>
+<li>Escritorio y pantalla limpios, etiquetado por clasificación, destrucción segura, cadena de custodia, respaldo 3-2-1.</li>
+</ul>
+<h3>Amenazas y leyes</h3>
 <ul>
 <li>Phishing, ingeniería social, ransomware, DDoS/botnets, zero-day, deepfakes.</li>
 <li>Defensas: 2FA, contraseñas únicas y largas, actualizaciones, copias de seguridad desconectadas.</li>
@@ -206,13 +246,89 @@ tec: `
 </ul>`,
 
 eti: `
+<h3>Datos personales (Ley 25.326)</h3>
 <ul>
+<li>Protege los datos de personas en bases públicas o privadas; reglamenta el hábeas data (art. 43 CN).</li>
+<li><b>Datos sensibles</b>: origen racial y étnico, opiniones políticas, convicciones religiosas o morales, afiliación sindical, salud, vida sexual. Nadie está obligado a darlos.</li>
+<li>Consentimiento <b>libre, expreso e informado</b> (con excepciones legales). Derechos: <b>acceso</b> (gratis cada 6 meses), <b>rectificación, actualización y supresión</b>.</li>
+<li>Autoridad: <b>AAIP</b>. Convenio 108 del Consejo de Europa (Ley 27.483).</li>
+<li>Límite para inteligencia: la Ley 25.520 prohíbe reunir datos por raza, religión, opinión política o actividad lícita.</li>
+</ul>
+<h3>Acceso a la información (Ley 27.275)</h3>
+<ul>
+<li>Cualquier persona, sin acreditar interés ni abogado. Máxima divulgación. Plazo: <b>15 días hábiles</b> (+15 excepcionales). Garante: AAIP.</li>
+<li>Transparencia <b>activa</b> (publicar sin que pidan) y <b>pasiva</b> (responder pedidos). Excepciones: información clasificada por defensa o política exterior, datos personales, secreto comercial, entre otras.</li>
+</ul>
+<h3>Ética pública</h3>
+<ul>
+<li>Oficina Anticorrupción (Ley 25.233): previene e investiga; controla declaraciones juradas.</li>
 <li><b>Ley 25.188</b> (1999) ética pública: probidad, declaraciones juradas, conflictos de intereses (excusarse), prohibición de regalos con motivo de la función.</li>
 <li><b>Ley 27.275</b> (2016) acceso a la información pública, con excepciones (defensa, política exterior, inteligencia).</li>
 <li>Art. 36 CN: defensa de la democracia y mandato de ley de ética.</li>
 <li>Tratados con jerarquía constitucional: art. 75 inc. 22 (p. ej., Pacto de San José de Costa Rica). Lesa humanidad: imprescriptible.</li>
 <li>Corrupción: Convención Interamericana (Ley 24.759) y Convención de la ONU (2003).</li>
 <li>Deber de <b>reserva</b>: la información clasificada se protege aun después de dejar el cargo.</li>
+<li>Principio republicano de <b>publicidad de los actos de gobierno</b>.</li>
+</ul>`
+  ,
+geo: `
+<h3>Cono Sur y Mercosur</h3>
+<ul>
+<li>Presidentes: Argentina <b>Milei</b> · Brasil <b>Lula</b> (reelecto 10/2026) · Chile <b>Kast</b> (3/2026) · Uruguay <b>Orsi</b> (3/2025) · Paraguay <b>Pedro Alliana</b> (6/11/2026, tras la destitución de Peña por el caso Ueno Bank) · Bolivia <b>Rodrigo Paz</b> (11/2025).</li>
+<li>Mercosur: Tratado de Asunción (1991). Acuerdo con la UE firmado en Asunción el 17/1/2026; aplicación provisional del acuerdo comercial desde el 1/5/2026; falta el Parlamento Europeo (pidió dictamen al TJUE).</li>
+<li>Hidrovía Paraguay-Paraná (AR, BO, BR, PY, UY): salida de la producción agroindustrial y ruta del narcotráfico. Corredor Bioceánico: Brasil → Paraguay → norte argentino → puertos de Chile.</li>
+<li>Represas: Itaipú (BR-PY), Yacyretá (AR-PY), Salto Grande (AR-UY).</li>
+</ul>
+<h3>Atlántico Sur y Antártida</h3>
+<ul>
+<li>Malvinas: ocupación británica de 1833; Resolución 2065 (ONU, 1965) llama a negociar.</li>
+<li>CONVEMAR: mar territorial 12 millas, ZEE 200 millas. Pesca ilegal en la «milla 201». La ONU aprobó en 2016 el límite exterior de la plataforma continental argentina.</li>
+<li>Ushuaia: acceso a la Antártida; proyecto de base naval integrada (2024). Presencia antártica permanente desde 1904 (Orcadas). Tratado Antártico (1959).</li>
+<li>Competencia EE.UU.-China: estación espacial china en Neuquén (operada por un organismo ligado al Ejército Popular de Liberación, posible uso dual).</li>
+</ul>
+<h3>Actores, crimen e infraestructura</h3>
+<ul>
+<li>Actores estatales (gobiernos, FF.AA., servicios) y no estatales (crimen organizado, terrorismo, multinacionales, ONG, hacktivistas, compañías militares privadas).</li>
+<li>Triple Frontera (Puerto Iguazú, Foz do Iguaçu, Ciudad del Este): contrabando, lavado, narcotráfico, financiamiento del terrorismo.</li>
+<li>Convención de Palermo (2000) contra la delincuencia organizada transnacional. GAFI: estándares contra lavado y financiamiento del terrorismo («lista gris»).</li>
+<li>Infraestructura crítica: energía, agua, telecomunicaciones, transporte, salud, finanzas. Apagón total del 16/6/2019. Energía: Vaca Muerta, litio, nuclear (Atucha I y II, Embalse; INVAP).</li>
+<li>Marco legal: Defensa Nacional 23.554 (agresión externa) · Seguridad Interior 24.059 · Inteligencia 25.520.</li>
+</ul>`,
+ana: `
+<h3>Falacias frecuentes</h3>
+<ul>
+<li><b>Ad hominem</b>: atacar a la persona. <b>Hombre de paja</b>: deformar el argumento del otro. <b>Falsa dicotomía</b>: solo dos opciones.</li>
+<li><b>Pendiente resbaladiza</b>: cadena de consecuencias extremas. <b>Post hoc</b>: «después de» no es «por causa de». <b>Generalización apresurada</b>.</li>
+<li><b>Ad populum</b>: «lo cree mucha gente». <b>Apelación a la autoridad</b> no experta. <b>Petición de principio</b>: razonamiento circular.</li>
+</ul>
+<h3>Sesgos del analista</h3>
+<ul>
+<li>Confirmación, ancla, disponibilidad, espejo (suponer que el otro piensa como uno), pensamiento de grupo, retrospectivo.</li>
+<li>Antídotos: hipótesis en competencia, abogado del diablo, equipo rojo, buscar evidencia que refute.</li>
+</ul>
+<h3>Lectura de escenarios</h3>
+<ul>
+<li>Separá: <b>hechos verificables</b> (con fuente y dato), <b>intereses</b> (quién gana o pierde qué) y <b>narrativas</b> (el relato que cada actor instala).</li>
+<li>Desinformación = falsa e intencional; información errónea = falsa sin intención. Corroborar con fuentes independientes.</li>
+<li>Probabilidad estimativa: posible &lt; probable &lt; muy probable &lt; casi seguro.</li>
+</ul>
+<h3>Síntesis ejecutiva</h3>
+<ul>
+<li><b>BLUF</b>: la conclusión primero. Después: qué pasa, por qué importa, qué se recomienda, con qué nivel de confianza.</li>
+<li>Breve, sin adjetivos innecesarios, hechos separados de valoraciones.</li>
+</ul>`,
+dec: `
+<h3>Regla general</h3>
+<ul>
+<li><b>Escalar</b> cuando excede tu autoridad, hay riesgo para personas, un posible delito o un incidente de seguridad.</li>
+<li><b>Documentar</b>: fuentes, supuestos, evidencia, decisiones, incidentes y cadena de custodia.</li>
+<li><b>No comunicar</b>: información clasificada fuera de la necesidad de saber, fuentes y métodos, datos personales, especulaciones presentadas como hechos. A la prensa: derivar a comunicación institucional sin confirmar ni desmentir.</li>
+</ul>
+<h3>Ante un incidente</h3>
+<ul>
+<li>Contener (por ejemplo, desconectar el equipo), avisar enseguida al área responsable, no borrar evidencia, registrar lo ocurrido. Nunca ocultarlo.</li>
+<li>Pedidos urgentes por canales inusuales: verificar por un canal oficial antes de actuar.</li>
+<li>Órdenes manifiestamente ilegales: no se cumplen y se plantean por la vía jerárquica o de control.</li>
 </ul>`
 };
 

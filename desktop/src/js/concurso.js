@@ -105,22 +105,22 @@
       <div class="cz-grid">
         <button class="cz-big pri" data-go="simintro"><span>⏱</span><b>Simulacro</b><i>${SIM_N} preguntas · ${SIM_MIN} min</i></button>
         <button class="cz-big" data-go="quick"><span>⚡</span><b>Práctica rápida</b><i>20 mezcladas</i></button>
-        <button class="cz-big" data-go="areas"><span>▦</span><b>Por área</b><i>${window.CAREAS.length - 1} áreas</i></button>
+        <button class="cz-big" data-go="areas"><span>▦</span><b>Por bloque</b><i>4 bloques + base</i></button>
         <button class="cz-big ${weak ? "warn" : ""}" data-go="errors"><span>↺</span><b>Mis errores</b><i>${weak ? weak + " para repasar" : "sin pendientes"}</i></button>
         <button class="cz-big" data-go="flash"><span>▢</span><b>Fichas</b><i>pregunta → respuesta</i></button>
         <button class="cz-big" data-go="notes"><span>¶</span><b>Apuntes</b><i>resúmenes por área</i></button>
         <button class="cz-big" data-go="check"><span>✓</span><b>Día del examen</b><i>checklist y consejos</i></button>
         <button class="cz-big" data-go="mine"><span>+</span><b>Mis preguntas</b><i>${S.mine.length ? S.mine.length + " cargadas" : "y temario oficial"}</i></button>
       </div>
-      <p class="muted cz-foot">El temario oficial lo manda la ENI en el instructivo. Cuando llegue, cargalo en «Mis preguntas» y sumá preguntas de esos temas. Nota mínima de aprobación informada: 7/10.</p>`;
+      <p class="muted cz-foot">Organizado según los 4 bloques del temario. Si el instructivo de la ENI agrega temas, cargalos en «Mis preguntas». Nota mínima informada: 7/10.</p>`;
     wire(page());
   };
 
   function planToday(days) {
     const P = {
-      3: ["int", "con", "Simulacro corto de 20 al final del día"],
-      2: ["his", "geoar", "mundo", "univ", "Repasá «Mis errores»"],
-      1: ["log", "ver", "act", "eco", "Simulacro completo de 50 · checklist del día"],
+      3: ["con", "int", "eti", "tec", "Bloques 1 y 3 · práctica rápida al final"],
+      2: ["geo", "mundo", "act", "ana", "dec", "Bloques 2 y 4 · repasá «Mis errores»"],
+      1: ["Simulacro completo de 50", "ver", "log", "Checklist del día del examen"],
       0: ["Solo «Mis errores» y apuntes de Inteligencia y Actualidad · nada nuevo"]
     };
     const list = P[days] || (days > 3 ? ["Una área nueva por día + práctica rápida + repaso de errores"] : null);
@@ -132,11 +132,11 @@
   }
 
   VIEWS.areas = () => {
-    page().innerHTML = head("Por área", "tocá un área para practicar, leer o repasar") + '<div class="cz-list">' +
-      window.CAREAS.filter((a) => a.id !== "mias" || S.mine.length).map((a) => {
+    page().innerHTML = head("Por bloque", "áreas agrupadas según el temario") + window.CBLOQUES.map((bl) => `<h3 class="cz-h3">${bl.id}. ${esc(bl.name)}</h3><div class="cz-list">` +
+      window.CAREAS.filter((a) => a.b === bl.id && (a.id !== "mias" || S.mine.length)).map((a) => {
         const pool = byArea(a.id), p = areaPct(a.id), seen = seenCount(pool);
         return `<button class="cz-row" data-go="area:${a.id}"><span class="cz-ic">${a.ic}</span><span class="grow"><b>${esc(a.name)}</b><i class="mono">${seen}/${pool.length} vistas</i><span class="cz-bar sm"><i style="width:${pool.length ? (seen / pool.length) * 100 : 0}%"></i></span></span><span class="cz-pct ${p === null ? "" : p >= 70 ? "ok" : p >= 50 ? "mid" : "bad"}">${p === null ? "—" : p + "%"}</span></button>`;
-      }).join("") + "</div>";
+      }).join("") + "</div>").join("");
     wire(page());
   };
 
@@ -209,7 +209,7 @@
     const last = S.sims.slice(-5).reverse();
     page().innerHTML = head("Simulacro", "como el examen: sin ayuda hasta el final") + `
       <div class="card cz-pad">
-        <p><b>${SIM_N} preguntas</b> de todas las áreas, con más peso en Constitución, Inteligencia e Historia. <b>${SIM_MIN} minutos</b>. Podés saltar y volver. Al final ves la nota sobre 10 y qué repasar.</p>
+        <p><b>${SIM_N} preguntas</b> repartidas según los 4 bloques del temario (marco legal, geopolítica, seguridad de la información y razonamiento). <b>${SIM_MIN} minutos</b>. Podés saltar y volver. Al final ves la nota sobre 10 y qué repasar.</p>
         <p class="muted">La cantidad de preguntas y el tiempo del examen real los informa el instructivo de la ENI.</p>
         <button class="act cz-next" id="start">Empezar</button>
       </div>
